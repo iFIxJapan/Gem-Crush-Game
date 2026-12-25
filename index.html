@@ -150,6 +150,18 @@
       border-radius: 18px;
     }
 
+    .board-wrap.shake {
+      animation: boardShake 0.36s ease-out;
+    }
+
+    @keyframes boardShake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-8px, 5px); }
+      40% { transform: translate(8px, -6px); }
+      60% { transform: translate(-6px, -4px); }
+      80% { transform: translate(5px, 4px); }
+    }
+
     .board {
       display: grid;
       grid-template-columns: repeat(8, 1fr);
@@ -205,19 +217,24 @@
       opacity: 0;
     }
 
-    /* Power-up gem glow and badge */
+    .cell.power-b,
     .cell.power-h,
     .cell.power-v,
     .cell.power-x {
-      background: rgba(251, 191, 36, 0.18);
-      box-shadow: 0 0 12px rgba(251, 191, 36, 0.8), inset 0 0 8px rgba(255, 255, 255, 0.55);
-      animation: powerGlow 0.9s ease-in-out infinite alternate;
+      background: rgba(251, 191, 36, 0.22);
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.9), inset 0 0 10px rgba(255, 255, 255, 0.6);
+      animation: powerGlow 0.8s ease-in-out infinite alternate;
       z-index: 2;
+    }
+
+    .cell.power-b {
+      background: radial-gradient(circle, rgba(251, 146, 60, 0.45), rgba(239, 68, 68, 0.22));
+      box-shadow: 0 0 18px rgba(251, 146, 60, 0.95), inset 0 0 12px rgba(254, 240, 138, 0.7);
     }
 
     @keyframes powerGlow {
       from { transform: scale(1); filter: brightness(1); }
-      to { transform: scale(1.06); filter: brightness(1.25); }
+      to { transform: scale(1.08); filter: brightness(1.3); }
     }
 
     .power-badge {
@@ -226,14 +243,29 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 1.3rem;
+      font-size: 1.35rem;
       font-weight: 900;
       color: #ffffff;
-      text-shadow: 0 0 8px #0f172a, 0 0 12px #fbbf24, 0 0 18px #38bdf8;
+      text-shadow: 0 0 8px #0f172a, 0 0 12px #fb923c, 0 0 20px #ef4444;
       pointer-events: none;
     }
 
-    /* Line-clear laser beam effects */
+    .bomb-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 5px solid #fde047;
+      box-shadow: 0 0 24px #fb923c, inset 0 0 20px #ef4444;
+      pointer-events: none;
+      z-index: 17;
+      transform: translate(-50%, -50%) scale(0.25);
+      animation: bombWave 0.48s ease-out forwards;
+    }
+
+    @keyframes bombWave {
+      0% { opacity: 1; transform: translate(-50%, -50%) scale(0.25); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.65); }
+    }
+
     .beam-h,
     .beam-v {
       position: absolute;
@@ -249,7 +281,7 @@
       width: 100%;
       height: 18px;
       transform: translateY(-50%);
-      animation: beamSweepH 0.34s ease-out forwards;
+      animation: beamSweepH 0.36s ease-out forwards;
     }
 
     .beam-v {
@@ -258,29 +290,29 @@
       width: 18px;
       transform: translateX(-50%);
       background: linear-gradient(180deg, rgba(255,255,255,0.2), #fde047, #ffffff, #38bdf8, rgba(255,255,255,0.2));
-      animation: beamSweepV 0.34s ease-out forwards;
+      animation: beamSweepV 0.36s ease-out forwards;
     }
 
     @keyframes beamSweepH {
       0% { opacity: 1; transform: translateY(-50%) scaleX(0.15) scaleY(1.2); }
-      45% { opacity: 1; transform: translateY(-50%) scaleX(1) scaleY(1.4); }
+      45% { opacity: 1; transform: translateY(-50%) scaleX(1) scaleY(1.45); }
       100% { opacity: 0; transform: translateY(-50%) scaleX(1.05) scaleY(0.1); }
     }
 
     @keyframes beamSweepV {
       0% { opacity: 1; transform: translateX(-50%) scaleY(0.15) scaleX(1.2); }
-      45% { opacity: 1; transform: translateX(-50%) scaleY(1) scaleX(1.4); }
+      45% { opacity: 1; transform: translateX(-50%) scaleY(1) scaleX(1.45); }
       100% { opacity: 0; transform: translateX(-50%) scaleY(1.05) scaleX(0.1); }
     }
 
     .particle {
       position: absolute;
-      width: 8px;
-      height: 8px;
+      width: 9px;
+      height: 9px;
       border-radius: 50%;
       pointer-events: none;
       z-index: 15;
-      animation: burst 0.5s ease-out forwards;
+      animation: burst 0.55s ease-out forwards;
     }
 
     @keyframes burst {
@@ -293,7 +325,7 @@
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%) scale(0.6);
-      font-size: 2rem;
+      font-size: 1.9rem;
       font-weight: 900;
       color: #fde047;
       text-shadow: 0 4px 18px rgba(0, 0, 0, 0.9), 0 0 24px rgba(251, 191, 36, 0.7);
@@ -306,7 +338,7 @@
 
     .combo-toast.show {
       opacity: 1;
-      transform: translate(-50%, -50%) scale(1.1);
+      transform: translate(-50%, -50%) scale(1.12);
     }
 
     .overlay {
@@ -447,7 +479,6 @@
     const musicBtn = document.getElementById("musicBtn");
     const sfxBtn = document.getElementById("sfxBtn");
 
-    // Each cell is either null or { type: 0..5, power: null | "h" | "v" | "x" }
     let grid = [];
     let selected = null;
     let dragStart = null;
@@ -460,7 +491,7 @@
 
     bestEl.textContent = best;
 
-    // Web Audio API: SFX + 138 BPM Arcade BGM
+    // Web Audio API: Tiered SFX + 138 BPM Arcade BGM
     let audioCtx = null;
     let noiseBuffer = null;
     let bgmTimer = null;
@@ -471,7 +502,7 @@
     function ensureAudio() {
       if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const bufSize = audioCtx.sampleRate * 0.25;
+        const bufSize = audioCtx.sampleRate * 0.4;
         noiseBuffer = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
         const data = noiseBuffer.getChannelData(0);
         for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
@@ -495,30 +526,135 @@
       osc.stop(now + duration);
     }
 
-    function playMatchSound(combo) {
-      if (!sfxEnabled) return;
-      ensureAudio();
-      const base = 392 + Math.min(combo, 6) * 80;
-      playTone(base, 0.11, "triangle", 0.12);
-      setTimeout(() => playTone(base * 1.25, 0.12, "sine", 0.1), 50);
-      setTimeout(() => playTone(base * 1.5, 0.18, "triangle", 0.09), 100);
-    }
-
-    function playLineClearSound() {
+    function playCrushSound() {
       if (!sfxEnabled) return;
       ensureAudio();
       const now = audioCtx.currentTime;
+
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = noiseBuffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(1900, now);
+      filter.Q.setValueAtTime(1.4, now);
+      const nGain = audioCtx.createGain();
+      nGain.gain.setValueAtTime(0.16, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(audioCtx.destination);
+      noise.start(now);
+      noise.stop(now + 0.15);
+
       const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(920, now);
-      osc.frequency.exponentialRampToValueAtTime(140, now + 0.28);
-      gain.gain.setValueAtTime(0.14, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
+      const oGain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(280, now);
+      osc.frequency.exponentialRampToValueAtTime(95, now + 0.12);
+      oGain.gain.setValueAtTime(0.14, now);
+      oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.connect(oGain);
+      oGain.connect(audioCtx.destination);
       osc.start(now);
-      osc.stop(now + 0.32);
+      osc.stop(now + 0.14);
+    }
+
+    function playBumbBumbSound(intensity = 1) {
+      if (!sfxEnabled) return;
+      ensureAudio();
+      const now = audioCtx.currentTime;
+
+      [0, 0.11, 0.22].slice(0, intensity >= 3 ? 3 : 2).forEach((offset, idx) => {
+        const t = now + offset;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        const startFreq = 145 + idx * 32;
+        osc.frequency.setValueAtTime(startFreq, t);
+        osc.frequency.exponentialRampToValueAtTime(30, t + 0.25);
+        gain.gain.setValueAtTime(Math.min(0.4, 0.26 + intensity * 0.04), t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.27);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.28);
+      });
+
+      const blast = audioCtx.createBufferSource();
+      blast.buffer = noiseBuffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(1600, now + 0.04);
+      filter.frequency.exponentialRampToValueAtTime(150, now + 0.42);
+      const bGain = audioCtx.createGain();
+      bGain.gain.setValueAtTime(0.24, now + 0.04);
+      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+      blast.connect(filter);
+      filter.connect(bGain);
+      bGain.connect(audioCtx.destination);
+      blast.start(now + 0.04);
+      blast.stop(now + 0.45);
+    }
+
+    function playComboPuPuSound(combo) {
+      if (!sfxEnabled) return;
+      ensureAudio();
+      const now = audioCtx.currentTime;
+      const tier = Math.max(0, combo - 3);
+      const notesCount = Math.min(4 + tier, 8);
+      const scale = [659.25, 783.99, 987.77, 1174.66, 1318.51, 1567.98, 1975.53, 2093.0];
+      const octaveBoost = tier >= 3 ? 1.25 : tier >= 1 ? 1.12246 : 1;
+
+      const sparkleFilter = audioCtx.createBiquadFilter();
+      sparkleFilter.type = "highshelf";
+      sparkleFilter.frequency.setValueAtTime(1800, now);
+      sparkleFilter.gain.setValueAtTime(6, now);
+      sparkleFilter.connect(audioCtx.destination);
+
+      for (let i = 0; i < notesCount; i++) {
+        const t = now + i * 0.055;
+        const freq = scale[Math.min(i, scale.length - 1)] * octaveBoost;
+
+        const tri = audioCtx.createOscillator();
+        const tGain = audioCtx.createGain();
+        tri.type = "triangle";
+        tri.frequency.setValueAtTime(freq * 0.96, t);
+        tri.frequency.exponentialRampToValueAtTime(freq * 1.04, t + 0.045);
+        tGain.gain.setValueAtTime(0.001, t);
+        tGain.gain.linearRampToValueAtTime(0.14, t + 0.008);
+        tGain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+        tri.connect(tGain);
+        tGain.connect(sparkleFilter);
+        tri.start(t);
+        tri.stop(t + 0.14);
+
+        const bell = audioCtx.createOscillator();
+        const bGain = audioCtx.createGain();
+        bell.type = "sine";
+        bell.frequency.setValueAtTime(freq * 2, t);
+        bGain.gain.setValueAtTime(0.001, t);
+        bGain.gain.linearRampToValueAtTime(0.075, t + 0.006);
+        bGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        bell.connect(bGain);
+        bGain.connect(sparkleFilter);
+        bell.start(t);
+        bell.stop(t + 0.17);
+      }
+
+      if (combo >= 4) {
+        const dingT = now + notesCount * 0.055 + 0.02;
+        const ding = audioCtx.createOscillator();
+        const dGain = audioCtx.createGain();
+        ding.type = "sine";
+        ding.frequency.setValueAtTime(1567.98, dingT);
+        ding.frequency.setValueAtTime(2093.0, dingT + 0.06);
+        dGain.gain.setValueAtTime(0.13, dingT);
+        dGain.gain.exponentialRampToValueAtTime(0.001, dingT + 0.28);
+        ding.connect(dGain);
+        dGain.connect(sparkleFilter);
+        ding.start(dingT);
+        ding.stop(dingT + 0.3);
+      }
     }
 
     function playInvalidSound() {
@@ -664,9 +800,7 @@
     }
     window.addEventListener("pointerdown", unlockAudio, { once: true });
 
-    // -----------------------------------------
-    // Game Logic & Power-Up System
-    // -----------------------------------------
+    // Game logic & power-up system
     function randomGem() {
       return { type: Math.floor(Math.random() * GEM_SVGS.length), power: null };
     }
@@ -712,28 +846,50 @@
     function showToast(text) {
       comboToast.textContent = text;
       comboToast.classList.add("show");
-      setTimeout(() => comboToast.classList.remove("show"), 650);
+      setTimeout(() => comboToast.classList.remove("show"), 700);
     }
 
-    function spawnParticles(r, c, color) {
+    function triggerShake() {
+      boardWrap.classList.remove("shake");
+      void boardWrap.offsetWidth;
+      boardWrap.classList.add("shake");
+      setTimeout(() => boardWrap.classList.remove("shake"), 380);
+    }
+
+    function spawnBombRing(r, c, radiusCells = 3.1) {
+      const wrapRect = boardWrap.getBoundingClientRect();
+      const cellW = wrapRect.width / COLS;
+      const cellH = wrapRect.height / ROWS;
+      const ring = document.createElement("div");
+      ring.className = "bomb-ring";
+      const size = Math.max(cellW, cellH) * radiusCells;
+      ring.style.width = `${size}px`;
+      ring.style.height = `${size}px`;
+      ring.style.left = `${(c + 0.5) * cellW}px`;
+      ring.style.top = `${(r + 0.5) * cellH}px`;
+      boardWrap.appendChild(ring);
+      setTimeout(() => ring.remove(), 500);
+    }
+
+    function spawnParticles(r, c, color, count = 6) {
       const wrapRect = boardWrap.getBoundingClientRect();
       const cellW = wrapRect.width / COLS;
       const cellH = wrapRect.height / ROWS;
       const cx = (c + 0.5) * cellW;
       const cy = (r + 0.5) * cellH;
 
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < count; i++) {
         const p = document.createElement("div");
         p.className = "particle";
         p.style.background = color;
         p.style.left = `${cx}px`;
         p.style.top = `${cy}px`;
-        const angle = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
-        const dist = 24 + Math.random() * 34;
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const dist = 28 + Math.random() * 44;
         p.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
         p.style.setProperty("--dy", `${Math.sin(angle) * dist}px`);
         boardWrap.appendChild(p);
-        setTimeout(() => p.remove(), 520);
+        setTimeout(() => p.remove(), 560);
       }
     }
 
@@ -748,7 +904,7 @@
         beam.style.left = `${((index + 0.5) / COLS) * wrapRect.width}px`;
       }
       boardWrap.appendChild(beam);
-      setTimeout(() => beam.remove(), 360);
+      setTimeout(() => beam.remove(), 380);
     }
 
     function renderBoard(matchedSet = new Set()) {
@@ -765,7 +921,10 @@
 
           if (gem !== null) {
             let html = GEM_SVGS[gem.type];
-            if (gem.power === "h") {
+            if (gem.power === "b") {
+              cell.classList.add("power-b");
+              html += `<div class="power-badge">💣</div>`;
+            } else if (gem.power === "h") {
               cell.classList.add("power-h");
               html += `<div class="power-badge">↔</div>`;
             } else if (gem.power === "v") {
@@ -826,12 +985,135 @@
       grid[b.r][b.c] = temp;
     }
 
-    // Returns matched cell keys + any new power-up spawns (4-in-a-row -> h/v, 5+ -> x)
+    function addArea(set, centerR, centerC, radius) {
+      for (let r = centerR - radius; r <= centerR + radius; r++) {
+        for (let c = centerC - radius; c <= centerC + radius; c++) {
+          if (r >= 0 && r < ROWS && c >= 0 && c < COLS) set.add(`${r},${c}`);
+        }
+      }
+    }
+
+    function addRow(set, r) {
+      if (r < 0 || r >= ROWS) return;
+      for (let c = 0; c < COLS; c++) set.add(`${r},${c}`);
+    }
+
+    function addCol(set, c) {
+      if (c < 0 || c >= COLS) return;
+      for (let r = 0; r < ROWS; r++) set.add(`${r},${c}`);
+    }
+
+    async function executePowerSwapCombo(first, second) {
+      const gemA = grid[first.r][first.c];
+      const gemB = grid[second.r][second.c];
+      if (!gemA?.power || !gemB?.power) return false;
+
+      const pA = gemA.power;
+      const pB = gemB.power;
+      const matched = new Set([`${first.r},${first.c}`, `${second.r},${second.c}`]);
+      let toast = "SUPER COMBO!";
+      let bonus = 250;
+      let intensity = 3;
+
+      const hasBomb = pA === "b" || pB === "b";
+      const hasCross = pA === "x" || pB === "x";
+      const isLineA = pA === "h" || pA === "v";
+      const isLineB = pB === "h" || pB === "v";
+
+      if (pA === "x" && pB === "x") {
+        toast = "BOARD WIPE!";
+        bonus = 800;
+        intensity = 4;
+        for (let r = 0; r < ROWS; r++) {
+          addRow(matched, r);
+          if (r % 2 === 0) spawnLineBeam("h", r);
+        }
+        spawnBombRing(second.r, second.c, 6.5);
+      } else if (hasBomb && hasCross) {
+        toast = "MEGA CATACLYSM!";
+        bonus = 550;
+        intensity = 4;
+        [-1, 0, 1].forEach((d) => {
+          addRow(matched, second.r + d);
+          addCol(matched, second.c + d);
+          if (second.r + d >= 0 && second.r + d < ROWS) spawnLineBeam("h", second.r + d);
+          if (second.c + d >= 0 && second.c + d < COLS) spawnLineBeam("v", second.c + d);
+        });
+        spawnBombRing(second.r, second.c, 5.5);
+      } else if (pA === "b" && pB === "b") {
+        toast = "DOUBLE BOMB!";
+        bonus = 450;
+        intensity = 4;
+        addArea(matched, second.r, second.c, 2);
+        spawnBombRing(first.r, first.c, 4.2);
+        spawnBombRing(second.r, second.c, 4.6);
+      } else if (hasBomb && (isLineA || isLineB)) {
+        toast = "MEGA BLAST!";
+        bonus = 350;
+        intensity = 3;
+        const linePower = isLineA ? pA : pB;
+        if (linePower === "h") {
+          [-1, 0, 1].forEach((d) => {
+            addRow(matched, second.r + d);
+            if (second.r + d >= 0 && second.r + d < ROWS) spawnLineBeam("h", second.r + d);
+          });
+        } else {
+          [-1, 0, 1].forEach((d) => {
+            addCol(matched, second.c + d);
+            if (second.c + d >= 0 && second.c + d < COLS) spawnLineBeam("v", second.c + d);
+          });
+        }
+        spawnBombRing(second.r, second.c, 3.8);
+      } else if (hasCross && (isLineA || isLineB)) {
+        toast = "SUPER CROSS!";
+        bonus = 320;
+        intensity = 3;
+        addRow(matched, second.r);
+        addCol(matched, second.c);
+        spawnLineBeam("h", second.r);
+        spawnLineBeam("v", second.c);
+      } else {
+        toast = "CROSS LASER!";
+        bonus = 240;
+        intensity = 2;
+        addRow(matched, second.r);
+        addCol(matched, second.c);
+        spawnLineBeam("h", second.r);
+        spawnLineBeam("v", second.c);
+      }
+
+      playBumbBumbSound(intensity);
+      triggerShake();
+      showToast(toast);
+
+      matched.forEach((key) => {
+        const [r, c] = key.split(",").map(Number);
+        if (grid[r][c]) spawnParticles(r, c, GEM_COLORS[grid[r][c].type], 10);
+      });
+
+      renderBoard(matched);
+      await delay(260);
+
+      matched.forEach((key) => {
+        const [r, c] = key.split(",").map(Number);
+        grid[r][c] = null;
+      });
+
+      score += matched.size * 15 + bonus;
+      updateHUD();
+
+      applyGravityAndRefill();
+      renderBoard();
+      await delay(180);
+      await resolveMatches(2);
+      return true;
+    }
+
     function findMatchGroups() {
       const matched = new Set();
       const spawns = [];
+      let maxRun = 0;
 
-      // Horizontal runs
       for (let r = 0; r < ROWS; r++) {
         let c = 0;
         while (c < COLS) {
@@ -840,18 +1122,15 @@
           while (end < COLS && grid[r][end] && grid[r][end].type === grid[r][c].type) end++;
           const len = end - c;
           if (len >= 3) {
+            if (len > maxRun) maxRun = len;
             for (let k = c; k < end; k++) matched.add(`${r},${k}`);
-            if (len === 4) {
-              spawns.push({ r, c: c + 1, type: grid[r][c].type, power: "h" });
-            } else if (len >= 5) {
-              spawns.push({ r, c: c + 2, type: grid[r][c].type, power: "x" });
-            }
+            if (len === 4) spawns.push({ r, c: c + 1, type: grid[r][c].type, power: "b" });
+            else if (len >= 5) spawns.push({ r, c: c + 2, type: grid[r][c].type, power: "x" });
           }
           c = end;
         }
       }
 
-      // Vertical runs
       for (let c = 0; c < COLS; c++) {
         let r = 0;
         while (r < ROWS) {
@@ -860,18 +1139,16 @@
           while (end < ROWS && grid[end][c] && grid[end][c].type === grid[r][c].type) end++;
           const len = end - r;
           if (len >= 3) {
+            if (len > maxRun) maxRun = len;
             for (let k = r; k < end; k++) matched.add(`${k},${c}`);
-            if (len === 4) {
-              spawns.push({ r: r + 1, c, type: grid[r][c].type, power: "v" });
-            } else if (len >= 5) {
-              spawns.push({ r: r + 2, c, type: grid[r][c].type, power: "x" });
-            }
+            if (len === 4) spawns.push({ r: r + 1, c, type: grid[r][c].type, power: "b" });
+            else if (len >= 5) spawns.push({ r: r + 2, c, type: grid[r][c].type, power: "x" });
           }
           r = end;
         }
       }
 
-      return { matched, spawns };
+      return { matched, spawns, maxRun };
     }
 
     function applyGravityAndRefill() {
@@ -893,15 +1170,15 @@
 
     const delay = (ms) => new Promise((res) => setTimeout(res, ms));
 
-    async function resolveMatches() {
-      let combo = 1;
+    async function resolveMatches(startCombo = 1) {
+      let combo = startCombo;
       while (true) {
-        const { matched, spawns } = findMatchGroups();
+        const { matched, spawns, maxRun } = findMatchGroups();
         if (matched.size === 0) break;
 
-        // Expand any power-up gems hit by the match (supports chain reactions!)
         const queue = Array.from(matched);
         const triggeredBeams = [];
+        const triggeredBombs = [];
         const usedPower = new Set();
 
         while (queue.length > 0) {
@@ -911,6 +1188,18 @@
           if (!gem || !gem.power || usedPower.has(key)) continue;
 
           usedPower.add(key);
+
+          if (gem.power === "b") {
+            triggeredBombs.push({ r, c });
+            addArea(matched, r, c, 1);
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                const nr = r + dr;
+                const nc = c + dc;
+                if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) queue.push(`${nr},${nc}`);
+              }
+            }
+          }
           if (gem.power === "h" || gem.power === "x") {
             triggeredBeams.push({ type: "h", index: r });
             for (let cc = 0; cc < COLS; cc++) {
@@ -927,42 +1216,49 @@
           }
         }
 
-        if (triggeredBeams.length > 0) {
-          playLineClearSound();
-          showToast("LINE CLEAR!");
-          triggeredBeams.forEach((b) => spawnLineBeam(b.type, b.index));
+        if (combo >= 3) {
+          playComboPuPuSound(combo);
+          showToast(`MEGA COMBO x${combo}!`);
+        } else if (triggeredBombs.length > 0 || triggeredBeams.length > 0 || maxRun >= 4 || spawns.length > 0) {
+          playBumbBumbSound(triggeredBombs.length * 2 + triggeredBeams.length);
+          triggerShake();
+          showToast(triggeredBombs.length > 0 ? "BIG BOMB!" : "LINE CLEAR!");
         } else {
-          playMatchSound(combo);
-          if (combo >= 2) showToast(`COMBO x${combo}!`);
+          playCrushSound();
+          if (combo === 2) showToast("COMBO x2!");
         }
+
+        triggeredBombs.forEach((b) => spawnBombRing(b.r, b.c));
+        triggeredBeams.forEach((b) => spawnLineBeam(b.type, b.index));
 
         matched.forEach((key) => {
           const [r, c] = key.split(",").map(Number);
-          if (grid[r][c]) spawnParticles(r, c, GEM_COLORS[grid[r][c].type]);
+          if (grid[r][c]) {
+            const extra = triggeredBombs.length > 0 ? 10 : 6;
+            spawnParticles(r, c, GEM_COLORS[grid[r][c].type], extra);
+          }
         });
 
         renderBoard(matched);
-        await delay(220);
+        await delay(240);
 
-        // Clear all matched gems
         matched.forEach((key) => {
           const [r, c] = key.split(",").map(Number);
           grid[r][c] = null;
         });
 
-        // Place newly earned 4-in-a-row / 5-in-a-row power-up gems
         spawns.forEach((sp) => {
           if (!usedPower.has(`${sp.r},${sp.c}`)) {
             grid[sp.r][sp.c] = { type: sp.type, power: sp.power };
           }
         });
 
-        score += matched.size * 10 * combo + triggeredBeams.length * 50;
+        score += matched.size * 10 * combo + triggeredBeams.length * 50 + triggeredBombs.length * 120;
         updateHUD();
 
         applyGravityAndRefill();
         renderBoard();
-        await delay(170);
+        await delay(175);
         combo++;
       }
     }
@@ -971,12 +1267,25 @@
       if (isBusy || moves <= 0) return;
       isBusy = true;
 
+      const gemA = grid[first.r][first.c];
+      const gemB = grid[second.r][second.c];
+      const isDoublePowerSwap = Boolean(gemA?.power && gemB?.power);
+
       swap(first, second);
       playTone(320, 0.04, "sine", 0.04);
       renderBoard();
       await delay(120);
 
-      if (findMatchGroups().matched.size > 0) {
+      if (isDoublePowerSwap) {
+        moves--;
+        updateHUD();
+        await executePowerSwapCombo(first, second);
+        if (moves <= 0) {
+          playGameOverSound();
+          finalScoreText.textContent = `Final Score: ${score}`;
+          overlay.classList.add("show");
+        }
+      } else if (findMatchGroups().matched.size > 0) {
         moves--;
         updateHUD();
         await resolveMatches();
@@ -1040,7 +1349,6 @@
       sfxBtn.textContent = sfxEnabled ? "🔊 SFX: On" : "🔇 SFX: Off";
     });
 
-    // Register Service Worker for offline play
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("./service-worker.js").catch(() => {});
