@@ -212,6 +212,34 @@
       z-index: 3;
     }
 
+    .cell.hinted {
+      background: rgba(253, 224, 71, 0.22);
+      outline: 2px dashed #fde047;
+      box-shadow: 0 0 16px rgba(253, 224, 71, 0.85);
+      animation: hintPulse 0.65s ease-in-out infinite alternate;
+      z-index: 4;
+    }
+
+    @keyframes hintPulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.11); }
+    }
+
+    .hint-icon {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      font-size: 0.85rem;
+      line-height: 1;
+      background: #0f172a;
+      border: 1.5px solid #fde047;
+      border-radius: 999px;
+      padding: 1px 3px;
+      box-shadow: 0 0 10px rgba(253, 224, 71, 0.9);
+      pointer-events: none;
+      z-index: 5;
+    }
+
     .cell.matched {
       transform: scale(0.05) rotate(28deg);
       opacity: 0;
@@ -374,10 +402,18 @@
 
     .controls {
       display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
+      flex-direction: column;
+      align-items: center;
       gap: 8px;
       margin-top: 14px;
+      width: 100%;
+    }
+
+    .control-row {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
     }
 
     button {
@@ -395,6 +431,15 @@
     button:hover {
       background: #f59e0b;
       transform: translateY(-1px);
+    }
+
+    button.hint-btn {
+      background: #38bdf8;
+      color: #0f172a;
+    }
+
+    button.hint-btn:hover {
+      background: #0ea5e9;
     }
 
     button.secondary {
@@ -445,9 +490,14 @@
     </div>
 
     <div class="controls">
-      <button id="resetBtn">New Game</button>
-      <button id="musicBtn" class="secondary">🎵 Music: On</button>
-      <button id="sfxBtn" class="secondary">🔊 SFX: On</button>
+      <div class="control-row">
+        <button id="resetBtn">New Game</button>
+        <button id="hintBtn" class="hint-btn">💡 Hint</button>
+      </div>
+      <div class="control-row">
+        <button id="musicBtn" class="secondary">🎵 Music: On</button>
+        <button id="sfxBtn" class="secondary">🔊 SFX: On</button>
+      </div>
     </div>
   </div>
 
@@ -475,12 +525,14 @@
     const overlay = document.getElementById("gameOverOverlay");
     const finalScoreText = document.getElementById("finalScoreText");
     const resetBtn = document.getElementById("resetBtn");
+    const hintBtn = document.getElementById("hintBtn");
     const playAgainBtn = document.getElementById("playAgainBtn");
     const musicBtn = document.getElementById("musicBtn");
     const sfxBtn = document.getElementById("sfxBtn");
 
     let grid = [];
     let selected = null;
+    let hintedPair = null;
     let dragStart = null;
     let score = 0;
     let moves = STARTING_MOVES;
@@ -809,6 +861,7 @@
       score = 0;
       moves = STARTING_MOVES;
       selected = null;
+      hintedPair = null;
       dragStart = null;
       isBusy = false;
       overlay.classList.remove("show");
@@ -919,6 +972,12 @@
           if (selected && selected.r === r && selected.c === c) cell.classList.add("selected");
           if (matchedSet.has(key)) cell.classList.add("matched");
 
+          const isHinted = hintedPair && (
+            (hintedPair.a.r === r && hintedPair.a.c === c) ||
+            (hintedPair.b.r === r && hintedPair.b.c === c)
+          );
+          if (isHinted) cell.classList.add("hinted");
+
           if (gem !== null) {
             let html = GEM_SVGS[gem.type];
             if (gem.power === "b") {
@@ -934,6 +993,9 @@
               cell.classList.add("power-x");
               html += `<div class="power-badge">✦</div>`;
             }
+            if (isHinted) {
+              html += `<div class="hint-icon">💡</div>`;
+            }
             cell.innerHTML = html;
           }
 
@@ -947,6 +1009,33 @@
           boardEl.appendChild(cell);
         }
       }
+    }
+
+    function findBestHint() {
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const dirs = [
+            { r, c: c + 1 },
+            { r: r + 1, c }
+          ];
+          for (const next of dirs) {
+            if (next.r >= ROWS || next.c >= COLS) continue;
+            const gemA = grid[r][c];
+            const gemB = grid[next.r][next.c];
+            if (!gemA || !gemB) continue;
+
+            if (gemA.power && gemB.power) {
+              return { a: { r, c }, b: next };
+            }
+
+            swap({ r, c }, next);
+            const hasMatch = findMatchGroups().matched.size > 0;
+            swap({ r, c }, next);
+            if (hasMatch) return { a: { r, c }, b: next };
+          }
+        }
+      }
+      return null;
     }
 
     window.addEventListener("pointerup", async (e) => {
@@ -968,6 +1057,7 @@
         dragStart = null;
         if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
           selected = null;
+          hintedPair = null;
           await attemptSwap(first, { r: nr, c: nc });
         }
       } else {
@@ -1266,6 +1356,7 @@
     async function attemptSwap(first, second) {
       if (isBusy || moves <= 0) return;
       isBusy = true;
+      hintedPair = null;
 
       const gemA = grid[first.r][first.c];
       const gemB = grid[second.r][second.c];
@@ -1333,6 +1424,18 @@
     }
 
     resetBtn.addEventListener("click", () => { unlockAudio(); initGame(); });
+    hintBtn.addEventListener("click", () => {
+      unlockAudio();
+      if (isBusy || moves <= 0) return;
+      hintedPair = findBestHint();
+      if (hintedPair) {
+        playTone(660, 0.07, "triangle", 0.08);
+        showToast("HINT!");
+        renderBoard();
+      } else {
+        showToast("NO MOVES!");
+      }
+    });
     playAgainBtn.addEventListener("click", () => { unlockAudio(); initGame(); });
 
     musicBtn.addEventListener("click", () => {
