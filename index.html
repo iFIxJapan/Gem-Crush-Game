@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Gem Crush - iFixJapan</title>
+
+  <!-- PWA & iPhone Offline Support -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Gem Crush" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at top, #1e1b4b, #0f172a 70%);
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow-x: hidden;
+      padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+    }
+
+    .channel-banner {
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 8px 14px;
+      margin-bottom: 10px;
+      backdrop-filter: blur(8px);
+    }
+
+    .welcome-text {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #f8fafc;
+      letter-spacing: 0.3px;
+    }
+
+    .welcome-text span {
+      color: #38bdf8;
+    }
+
+    .sub-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: #ffffff;
+      background: #ef4444;
+      padding: 6px 12px;
+      border-radius: 999px;
+      box-shadow: 0 4px 14px rgba(239, 68, 68, 0.4);
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .sub-link:hover {
+      background: #dc2626;
+      transform: translateY(-1px);
+    }
+
+    .container {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      max-width: 460px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 2rem;
+      letter-spacing: 2.5px;
+      background: linear-gradient(90deg, #38bdf8, #fbbf24, #f472b6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 14px rgba(129, 140, 248, 0.55));
+    }
+
+    .hud {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .stat-box {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 8px 10px;
+      text-align: center;
+      backdrop-filter: blur(6px);
+    }
+
+    .stat-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #94a3b8;
+    }
+
+    .stat-value {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: #fbbf24;
+      margin-top: 2px;
+    }
+
+    .stat-value.low-moves {
+      color: #fb7185;
+      animation: pulse 0.7s infinite alternate;
+    }
+
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.14); }
+    }
+
+    .board-wrap {
+      position: relative;
+      width: min(92vw, 440px);
+      height: min(92vw, 440px);
+      overflow: hidden;
+      border-radius: 18px;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      gap: 5px;
+      width: 100%;
+      height: 100%;
+      background: rgba(15, 23, 42, 0.92);
+      padding: 8px;
+      border-radius: 18px;
+      border: 2px solid rgba(148, 163, 184, 0.25);
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.6), inset 0 0 24px rgba(56, 189, 248, 0.08);
+      touch-action: none;
+    }
+
+    .cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.055);
+      border-radius: 10px;
+      cursor: grab;
+      padding: 4px;
+      transition: transform 0.14s ease, background 0.14s ease, opacity 0.18s ease;
+    }
+
+    .cell svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45));
+      pointer-events: none;
+    }
+
+    .cell:active {
+      cursor: grabbing;
+    }
+
+    .cell:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .cell.selected {
+      background: rgba(251, 191, 36, 0.25);
+      outline: 2px solid #fbbf24;
+      transform: scale(1.1);
+      z-index: 3;
+    }
+
+    .cell.matched {
+      transform: scale(0.05) rotate(28deg);
+      opacity: 0;
+    }
+
+    /* Power-up gem glow and badge */
+    .cell.power-h,
+    .cell.power-v,
+    .cell.power-x {
+      background: rgba(251, 191, 36, 0.18);
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.8), inset 0 0 8px rgba(255, 255, 255, 0.55);
+      animation: powerGlow 0.9s ease-in-out infinite alternate;
+      z-index: 2;
+    }
+
+    @keyframes powerGlow {
+      from { transform: scale(1); filter: brightness(1); }
+      to { transform: scale(1.06); filter: brightness(1.25); }
+    }
+
+    .power-badge {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.3rem;
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow: 0 0 8px #0f172a, 0 0 12px #fbbf24, 0 0 18px #38bdf8;
+      pointer-events: none;
+    }
+
+    /* Line-clear laser beam effects */
+    .beam-h,
+    .beam-v {
+      position: absolute;
+      pointer-events: none;
+      z-index: 16;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(255,255,255,0.2), #fde047, #ffffff, #38bdf8, rgba(255,255,255,0.2));
+      box-shadow: 0 0 18px #fbbf24, 0 0 32px #38bdf8;
+    }
+
+    .beam-h {
+      left: 0;
+      width: 100%;
+      height: 18px;
+      transform: translateY(-50%);
+      animation: beamSweepH 0.34s ease-out forwards;
+    }
+
+    .beam-v {
+      top: 0;
+      height: 100%;
+      width: 18px;
+      transform: translateX(-50%);
+      background: linear-gradient(180deg, rgba(255,255,255,0.2), #fde047, #ffffff, #38bdf8, rgba(255,255,255,0.2));
+      animation: beamSweepV 0.34s ease-out forwards;
+    }
+
+    @keyframes beamSweepH {
+      0% { opacity: 1; transform: translateY(-50%) scaleX(0.15) scaleY(1.2); }
+      45% { opacity: 1; transform: translateY(-50%) scaleX(1) scaleY(1.4); }
+      100% { opacity: 0; transform: translateY(-50%) scaleX(1.05) scaleY(0.1); }
+    }
+
+    @keyframes beamSweepV {
+      0% { opacity: 1; transform: translateX(-50%) scaleY(0.15) scaleX(1.2); }
+      45% { opacity: 1; transform: translateX(-50%) scaleY(1) scaleX(1.4); }
+      100% { opacity: 0; transform: translateX(-50%) scaleY(1.05) scaleX(0.1); }
+    }
+
+    .particle {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 15;
+      animation: burst 0.5s ease-out forwards;
+    }
+
+    @keyframes burst {
+      0% { transform: translate(0, 0) scale(1); opacity: 1; }
+      100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+    }
+
+    .combo-toast {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.6);
+      font-size: 2rem;
+      font-weight: 900;
+      color: #fde047;
+      text-shadow: 0 4px 18px rgba(0, 0, 0, 0.9), 0 0 24px rgba(251, 191, 36, 0.7);
+      pointer-events: none;
+      opacity: 0;
+      transition: transform 0.22s ease, opacity 0.22s ease;
+      z-index: 18;
+      white-space: nowrap;
+    }
+
+    .combo-toast.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1.1);
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.9);
+      backdrop-filter: blur(6px);
+      border-radius: 18px;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      z-index: 25;
+      padding: 20px;
+    }
+
+    .overlay.show {
+      display: flex;
+    }
+
+    .overlay h2 {
+      margin: 0 0 8px;
+      font-size: 2rem;
+      color: #fbbf24;
+    }
+
+    .overlay p {
+      margin: 0 0 18px;
+      font-size: 1.15rem;
+      color: #e2e8f0;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    button {
+      padding: 10px 18px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #0f172a;
+      background: #fbbf24;
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    button:hover {
+      background: #f59e0b;
+      transform: translateY(-1px);
+    }
+
+    button.secondary {
+      background: rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+
+    button.secondary:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+  </style>
+</head>
+<body>
+  <header class="channel-banner">
+    <div class="welcome-text">Welcome to <span>iFixJapan</span></div>
+    <a class="sub-link" href="https://www.youtube.com/@iFixJapan?sub_confirmation=1" target="_blank" rel="noopener noreferrer">
+      ▶ Please Subscribe for more Games
+    </a>
+  </header>
+
+  <div class="container">
+    <h1>GEM CRUSH</h1>
+
+    <div class="hud">
+      <div class="stat-box">
+        <div class="stat-label">Score</div>
+        <div class="stat-value" id="score">0</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Moves</div>
+        <div class="stat-value" id="moves">25</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Best</div>
+        <div class="stat-value" id="best">0</div>
+      </div>
+    </div>
+
+    <div class="board-wrap" id="boardWrap">
+      <div class="board" id="board"></div>
+      <div class="combo-toast" id="comboToast">COMBO x2!</div>
+      <div class="overlay" id="gameOverOverlay">
+        <h2>Game Over</h2>
+        <p id="finalScoreText">Final Score: 0</p>
+        <button id="playAgainBtn">Play Again</button>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="resetBtn">New Game</button>
+      <button id="musicBtn" class="secondary">🎵 Music: On</button>
+      <button id="sfxBtn" class="secondary">🔊 SFX: On</button>
+    </div>
+  </div>
+
+  <script>
+    const ROWS = 8;
+    const COLS = 8;
+    const STARTING_MOVES = 25;
+
+    const GEM_COLORS = ["#22d3ee", "#f43f5e", "#10b981", "#fbbf24", "#a855f7", "#3b82f6"];
+    const GEM_SVGS = [
+      `<svg viewBox="0 0 64 64"><defs><linearGradient id="g0" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#a5f3fc"/><stop offset="50%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#0e7490"/></linearGradient></defs><polygon points="32,4 58,24 32,60 6,24" fill="url(#g0)" stroke="#cffafe" stroke-width="2"/><polygon points="32,12 46,24 32,46 18,24" fill="rgba(255,255,255,0.28)"/><polygon points="32,4 46,24 32,20 18,24" fill="rgba(255,255,255,0.5)"/></svg>`,
+      `<svg viewBox="0 0 64 64"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fda4af"/><stop offset="50%" stop-color="#e11d48"/><stop offset="100%" stop-color="#881337"/></linearGradient></defs><polygon points="32,5 56,19 56,45 32,59 8,45 8,19" fill="url(#g1)" stroke="#ffe4e6" stroke-width="2"/><polygon points="32,14 47,23 47,41 32,50 17,41 17,23" fill="rgba(255,255,255,0.22)"/><polygon points="32,5 47,23 32,21 17,23" fill="rgba(255,255,255,0.45)"/></svg>`,
+      `<svg viewBox="0 0 64 64"><defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6ee7b7"/><stop offset="50%" stop-color="#059669"/><stop offset="100%" stop-color="#064e3b"/></linearGradient></defs><polygon points="21,6 43,6 58,21 58,43 43,58 21,58 6,43 6,21" fill="url(#g2)" stroke="#d1fae5" stroke-width="2"/><rect x="19" y="19" width="26" height="26" rx="4" fill="rgba(255,255,255,0.22)"/><polygon points="21,6 43,6 38,19 26,19" fill="rgba(255,255,255,0.42)"/></svg>`,
+      `<svg viewBox="0 0 64 64"><defs><linearGradient id="g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="55%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#b45309"/></linearGradient></defs><polygon points="32,4 40,22 59,24 44,38 48,57 32,47 16,57 20,38 5,24 24,22" fill="url(#g3)" stroke="#fef9c3" stroke-width="2"/><polygon points="32,12 37,25 50,26 40,35 43,48 32,41 21,48 24,35 14,26 27,25" fill="rgba(255,255,255,0.28)"/></svg>`,
+      `<svg viewBox="0 0 64 64"><defs><linearGradient id="g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#e9d5ff"/><stop offset="50%" stop-color="#9333ea"/><stop offset="100%" stop-color="#581c87"/></linearGradient></defs><polygon points="32,6 57,24 47,56 17,56 7,24" fill="url(#g4)" stroke="#f3e8ff" stroke-width="2"/><polygon points="32,15 47,27 41,47 23,47 17,27" fill="rgba(255,255,255,0.24)"/><polygon points="32,6 47,27 32,23 17,27" fill="rgba(255,255,255,0.45)"/></svg>`,
+      `<svg viewBox="0 0 64 64"><defs><linearGradient id="g5" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#93c5fd"/><stop offset="50%" stop-color="#2563eb"/><stop offset="100%" stop-color="#1e3a8a"/></linearGradient></defs><path d="M32 5 C32 5 54 27 54 40 C54 52 44 59 32 59 C20 59 10 52 10 40 C10 27 32 5 32 5 Z" fill="url(#g5)" stroke="#dbeafe" stroke-width="2"/><ellipse cx="25" cy="36" rx="6" ry="10" transform="rotate(-20 25 36)" fill="rgba(255,255,255,0.38)"/></svg>`
+    ];
+
+    const boardWrap = document.getElementById("boardWrap");
+    const boardEl = document.getElementById("board");
+    const scoreEl = document.getElementById("score");
+    const movesEl = document.getElementById("moves");
+    const bestEl = document.getElementById("best");
+    const comboToast = document.getElementById("comboToast");
+    const overlay = document.getElementById("gameOverOverlay");
+    const finalScoreText = document.getElementById("finalScoreText");
+    const resetBtn = document.getElementById("resetBtn");
+    const playAgainBtn = document.getElementById("playAgainBtn");
+    const musicBtn = document.getElementById("musicBtn");
+    const sfxBtn = document.getElementById("sfxBtn");
+
+    // Each cell is either null or { type: 0..5, power: null | "h" | "v" | "x" }
+    let grid = [];
+    let selected = null;
+    let dragStart = null;
+    let score = 0;
+    let moves = STARTING_MOVES;
+    let best = Number(localStorage.getItem("gemCrushBest") || 0);
+    let isBusy = false;
+    let sfxEnabled = true;
+    let musicEnabled = true;
+
+    bestEl.textContent = best;
+
+    // Web Audio API: SFX + 138 BPM Arcade BGM
+    let audioCtx = null;
+    let noiseBuffer = null;
+    let bgmTimer = null;
+    let bgmStep = 0;
+    const BPM = 138;
+    const STEP_MS = (60 / BPM / 4) * 1000;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const bufSize = audioCtx.sampleRate * 0.25;
+        noiseBuffer = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function playTone(freq, duration = 0.08, type = "sine", volume = 0.08) {
+      if (!sfxEnabled) return;
+      ensureAudio();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    function playMatchSound(combo) {
+      if (!sfxEnabled) return;
+      ensureAudio();
+      const base = 392 + Math.min(combo, 6) * 80;
+      playTone(base, 0.11, "triangle", 0.12);
+      setTimeout(() => playTone(base * 1.25, 0.12, "sine", 0.1), 50);
+      setTimeout(() => playTone(base * 1.5, 0.18, "triangle", 0.09), 100);
+    }
+
+    function playLineClearSound() {
+      if (!sfxEnabled) return;
+      ensureAudio();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.28);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.32);
+    }
+
+    function playInvalidSound() {
+      playTone(185, 0.1, "sawtooth", 0.05);
+      setTimeout(() => playTone(145, 0.14, "sawtooth", 0.05), 65);
+    }
+
+    function playGameOverSound() {
+      if (!sfxEnabled) return;
+      [523, 440, 392, 330].forEach((f, i) => {
+        setTimeout(() => playTone(f, 0.22, "triangle", 0.09), i * 110);
+      });
+    }
+
+    function bgmKick(time) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.frequency.setValueAtTime(150, time);
+      osc.frequency.exponentialRampToValueAtTime(42, time + 0.11);
+      gain.gain.setValueAtTime(0.18, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.14);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(time);
+      osc.stop(time + 0.15);
+    }
+
+    function bgmSnare(time) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "highpass";
+      filter.frequency.setValueAtTime(1200, time);
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.07, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.09);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start(time);
+      src.stop(time + 0.1);
+    }
+
+    function bgmHat(time, accent = false) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "highpass";
+      filter.frequency.setValueAtTime(6500, time);
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(accent ? 0.045 : 0.022, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.035);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start(time);
+      src.stop(time + 0.04);
+    }
+
+    function bgmBass(time, freq) {
+      const osc = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const gain = audioCtx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(freq, time);
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(650, time);
+      filter.frequency.exponentialRampToValueAtTime(220, time + 0.12);
+      gain.gain.setValueAtTime(0.08, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.13);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(time);
+      osc.stop(time + 0.14);
+    }
+
+    function bgmLead(time, freq, dur = 0.1) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(freq, time);
+      gain.gain.setValueAtTime(0.032, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(2400, time);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(time);
+      osc.stop(time + dur + 0.01);
+    }
+
+    const BASS_ROOTS = [130.81, 98.0, 110.0, 87.31];
+    const LEAD_ARP = [
+      523.25, 0, 659.25, 0, 783.99, 659.25, 1046.5, 0,
+      783.99, 0, 659.25, 0, 523.25, 587.33, 659.25, 0,
+      392.0, 0, 493.88, 0, 587.33, 493.88, 783.99, 0,
+      587.33, 0, 493.88, 0, 392.0, 440.0, 493.88, 0,
+      440.0, 0, 523.25, 0, 659.25, 523.25, 880.0, 0,
+      659.25, 0, 523.25, 0, 440.0, 493.88, 523.25, 0,
+      349.23, 0, 440.0, 0, 523.25, 659.25, 698.46, 0,
+      783.99, 0, 659.25, 587.33, 523.25, 587.33, 783.99, 0
+    ];
+
+    function bgmTick() {
+      if (!musicEnabled || !audioCtx || audioCtx.state !== "running") return;
+      const now = audioCtx.currentTime;
+      const s = bgmStep % 64;
+      const bar = Math.floor(s / 16);
+      const stepInBar = s % 16;
+
+      if (stepInBar % 4 === 0) bgmKick(now);
+      if (stepInBar === 4 || stepInBar === 12) bgmSnare(now);
+      if (stepInBar % 2 === 0) bgmHat(now, stepInBar % 4 === 2);
+
+      const root = BASS_ROOTS[bar];
+      if (stepInBar % 2 === 0) bgmBass(now, stepInBar % 4 === 2 ? root * 2 : root);
+
+      const leadFreq = LEAD_ARP[s];
+      if (leadFreq > 0) bgmLead(now, leadFreq, 0.11);
+
+      bgmStep++;
+    }
+
+    function startBGM() {
+      ensureAudio();
+      if (!musicEnabled || bgmTimer) return;
+      bgmTimer = setInterval(bgmTick, STEP_MS);
+    }
+
+    function stopBGM() {
+      if (bgmTimer) {
+        clearInterval(bgmTimer);
+        bgmTimer = null;
+      }
+    }
+
+    function unlockAudio() {
+      ensureAudio();
+      if (musicEnabled && !bgmTimer) startBGM();
+    }
+    window.addEventListener("pointerdown", unlockAudio, { once: true });
+
+    // -----------------------------------------
+    // Game Logic & Power-Up System
+    // -----------------------------------------
+    function randomGem() {
+      return { type: Math.floor(Math.random() * GEM_SVGS.length), power: null };
+    }
+
+    function initGame() {
+      score = 0;
+      moves = STARTING_MOVES;
+      selected = null;
+      dragStart = null;
+      isBusy = false;
+      overlay.classList.remove("show");
+      updateHUD();
+
+      grid = [];
+      for (let r = 0; r < ROWS; r++) {
+        const row = [];
+        for (let c = 0; c < COLS; c++) {
+          let gem;
+          do {
+            gem = randomGem();
+          } while (
+            (c >= 2 && row[c - 1].type === gem.type && row[c - 2].type === gem.type) ||
+            (r >= 2 && grid[r - 1][c].type === gem.type && grid[r - 2][c].type === gem.type)
+          );
+          row.push(gem);
+        }
+        grid.push(row);
+      }
+      renderBoard();
+    }
+
+    function updateHUD() {
+      scoreEl.textContent = score;
+      movesEl.textContent = moves;
+      movesEl.classList.toggle("low-moves", moves <= 5);
+      if (score > best) {
+        best = score;
+        bestEl.textContent = best;
+        localStorage.setItem("gemCrushBest", best);
+      }
+    }
+
+    function showToast(text) {
+      comboToast.textContent = text;
+      comboToast.classList.add("show");
+      setTimeout(() => comboToast.classList.remove("show"), 650);
+    }
+
+    function spawnParticles(r, c, color) {
+      const wrapRect = boardWrap.getBoundingClientRect();
+      const cellW = wrapRect.width / COLS;
+      const cellH = wrapRect.height / ROWS;
+      const cx = (c + 0.5) * cellW;
+      const cy = (r + 0.5) * cellH;
+
+      for (let i = 0; i < 6; i++) {
+        const p = document.createElement("div");
+        p.className = "particle";
+        p.style.background = color;
+        p.style.left = `${cx}px`;
+        p.style.top = `${cy}px`;
+        const angle = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
+        const dist = 24 + Math.random() * 34;
+        p.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
+        p.style.setProperty("--dy", `${Math.sin(angle) * dist}px`);
+        boardWrap.appendChild(p);
+        setTimeout(() => p.remove(), 520);
+      }
+    }
+
+    function spawnLineBeam(type, index) {
+      const wrapRect = boardWrap.getBoundingClientRect();
+      const beam = document.createElement("div");
+      if (type === "h") {
+        beam.className = "beam-h";
+        beam.style.top = `${((index + 0.5) / ROWS) * wrapRect.height}px`;
+      } else {
+        beam.className = "beam-v";
+        beam.style.left = `${((index + 0.5) / COLS) * wrapRect.width}px`;
+      }
+      boardWrap.appendChild(beam);
+      setTimeout(() => beam.remove(), 360);
+    }
+
+    function renderBoard(matchedSet = new Set()) {
+      boardEl.innerHTML = "";
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          const key = `${r},${c}`;
+          const gem = grid[r][c];
+
+          if (selected && selected.r === r && selected.c === c) cell.classList.add("selected");
+          if (matchedSet.has(key)) cell.classList.add("matched");
+
+          if (gem !== null) {
+            let html = GEM_SVGS[gem.type];
+            if (gem.power === "h") {
+              cell.classList.add("power-h");
+              html += `<div class="power-badge">↔</div>`;
+            } else if (gem.power === "v") {
+              cell.classList.add("power-v");
+              html += `<div class="power-badge">↕</div>`;
+            } else if (gem.power === "x") {
+              cell.classList.add("power-x");
+              html += `<div class="power-badge">✦</div>`;
+            }
+            cell.innerHTML = html;
+          }
+
+          cell.addEventListener("click", () => handleCellClick(r, c));
+          cell.addEventListener("pointerdown", (e) => {
+            unlockAudio();
+            if (isBusy) return;
+            dragStart = { r, c, x: e.clientX, y: e.clientY };
+          });
+
+          boardEl.appendChild(cell);
+        }
+      }
+    }
+
+    window.addEventListener("pointerup", async (e) => {
+      if (!dragStart || isBusy) {
+        dragStart = null;
+        return;
+      }
+      const dx = e.clientX - dragStart.x;
+      const dy = e.clientY - dragStart.y;
+      const threshold = 22;
+
+      if (Math.abs(dx) > threshold || Math.abs(dy) > threshold) {
+        let nr = dragStart.r;
+        let nc = dragStart.c;
+        if (Math.abs(dx) > Math.abs(dy)) nc += dx > 0 ? 1 : -1;
+        else nr += dy > 0 ? 1 : -1;
+
+        const first = { r: dragStart.r, c: dragStart.c };
+        dragStart = null;
+        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+          selected = null;
+          await attemptSwap(first, { r: nr, c: nc });
+        }
+      } else {
+        dragStart = null;
+      }
+    });
+
+    function isAdjacent(a, b) {
+      return Math.abs(a.r - b.r) + Math.abs(a.c - b.c) === 1;
+    }
+
+    function swap(a, b) {
+      const temp = grid[a.r][a.c];
+      grid[a.r][a.c] = grid[b.r][b.c];
+      grid[b.r][b.c] = temp;
+    }
+
+    // Returns matched cell keys + any new power-up spawns (4-in-a-row -> h/v, 5+ -> x)
+    function findMatchGroups() {
+      const matched = new Set();
+      const spawns = [];
+
+      // Horizontal runs
+      for (let r = 0; r < ROWS; r++) {
+        let c = 0;
+        while (c < COLS) {
+          if (!grid[r][c]) { c++; continue; }
+          let end = c + 1;
+          while (end < COLS && grid[r][end] && grid[r][end].type === grid[r][c].type) end++;
+          const len = end - c;
+          if (len >= 3) {
+            for (let k = c; k < end; k++) matched.add(`${r},${k}`);
+            if (len === 4) {
+              spawns.push({ r, c: c + 1, type: grid[r][c].type, power: "h" });
+            } else if (len >= 5) {
+              spawns.push({ r, c: c + 2, type: grid[r][c].type, power: "x" });
+            }
+          }
+          c = end;
+        }
+      }
+
+      // Vertical runs
+      for (let c = 0; c < COLS; c++) {
+        let r = 0;
+        while (r < ROWS) {
+          if (!grid[r][c]) { r++; continue; }
+          let end = r + 1;
+          while (end < ROWS && grid[end][c] && grid[end][c].type === grid[r][c].type) end++;
+          const len = end - r;
+          if (len >= 3) {
+            for (let k = r; k < end; k++) matched.add(`${k},${c}`);
+            if (len === 4) {
+              spawns.push({ r: r + 1, c, type: grid[r][c].type, power: "v" });
+            } else if (len >= 5) {
+              spawns.push({ r: r + 2, c, type: grid[r][c].type, power: "x" });
+            }
+          }
+          r = end;
+        }
+      }
+
+      return { matched, spawns };
+    }
+
+    function applyGravityAndRefill() {
+      for (let c = 0; c < COLS; c++) {
+        let writeRow = ROWS - 1;
+        for (let r = ROWS - 1; r >= 0; r--) {
+          if (grid[r][c] !== null) {
+            grid[writeRow][c] = grid[r][c];
+            if (writeRow !== r) grid[r][c] = null;
+            writeRow--;
+          }
+        }
+        while (writeRow >= 0) {
+          grid[writeRow][c] = randomGem();
+          writeRow--;
+        }
+      }
+    }
+
+    const delay = (ms) => new Promise((res) => setTimeout(res, ms));
+
+    async function resolveMatches() {
+      let combo = 1;
+      while (true) {
+        const { matched, spawns } = findMatchGroups();
+        if (matched.size === 0) break;
+
+        // Expand any power-up gems hit by the match (supports chain reactions!)
+        const queue = Array.from(matched);
+        const triggeredBeams = [];
+        const usedPower = new Set();
+
+        while (queue.length > 0) {
+          const key = queue.shift();
+          const [r, c] = key.split(",").map(Number);
+          const gem = grid[r][c];
+          if (!gem || !gem.power || usedPower.has(key)) continue;
+
+          usedPower.add(key);
+          if (gem.power === "h" || gem.power === "x") {
+            triggeredBeams.push({ type: "h", index: r });
+            for (let cc = 0; cc < COLS; cc++) {
+              const nk = `${r},${cc}`;
+              if (!matched.has(nk)) { matched.add(nk); queue.push(nk); }
+            }
+          }
+          if (gem.power === "v" || gem.power === "x") {
+            triggeredBeams.push({ type: "v", index: c });
+            for (let rr = 0; rr < ROWS; rr++) {
+              const nk = `${rr},${c}`;
+              if (!matched.has(nk)) { matched.add(nk); queue.push(nk); }
+            }
+          }
+        }
+
+        if (triggeredBeams.length > 0) {
+          playLineClearSound();
+          showToast("LINE CLEAR!");
+          triggeredBeams.forEach((b) => spawnLineBeam(b.type, b.index));
+        } else {
+          playMatchSound(combo);
+          if (combo >= 2) showToast(`COMBO x${combo}!`);
+        }
+
+        matched.forEach((key) => {
+          const [r, c] = key.split(",").map(Number);
+          if (grid[r][c]) spawnParticles(r, c, GEM_COLORS[grid[r][c].type]);
+        });
+
+        renderBoard(matched);
+        await delay(220);
+
+        // Clear all matched gems
+        matched.forEach((key) => {
+          const [r, c] = key.split(",").map(Number);
+          grid[r][c] = null;
+        });
+
+        // Place newly earned 4-in-a-row / 5-in-a-row power-up gems
+        spawns.forEach((sp) => {
+          if (!usedPower.has(`${sp.r},${sp.c}`)) {
+            grid[sp.r][sp.c] = { type: sp.type, power: sp.power };
+          }
+        });
+
+        score += matched.size * 10 * combo + triggeredBeams.length * 50;
+        updateHUD();
+
+        applyGravityAndRefill();
+        renderBoard();
+        await delay(170);
+        combo++;
+      }
+    }
+
+    async function attemptSwap(first, second) {
+      if (isBusy || moves <= 0) return;
+      isBusy = true;
+
+      swap(first, second);
+      playTone(320, 0.04, "sine", 0.04);
+      renderBoard();
+      await delay(120);
+
+      if (findMatchGroups().matched.size > 0) {
+        moves--;
+        updateHUD();
+        await resolveMatches();
+        if (moves <= 0) {
+          playGameOverSound();
+          finalScoreText.textContent = `Final Score: ${score}`;
+          overlay.classList.add("show");
+        }
+      } else {
+        playInvalidSound();
+        swap(first, second);
+        renderBoard();
+      }
+
+      isBusy = false;
+    }
+
+    async function handleCellClick(r, c) {
+      unlockAudio();
+      if (isBusy || moves <= 0) return;
+
+      if (!selected) {
+        selected = { r, c };
+        playTone(460, 0.04, "sine", 0.045);
+        renderBoard();
+        return;
+      }
+
+      if (selected.r === r && selected.c === c) {
+        selected = null;
+        renderBoard();
+        return;
+      }
+
+      if (!isAdjacent(selected, { r, c })) {
+        selected = { r, c };
+        playTone(460, 0.04, "sine", 0.045);
+        renderBoard();
+        return;
+      }
+
+      const first = selected;
+      selected = null;
+      await attemptSwap(first, { r, c });
+    }
+
+    resetBtn.addEventListener("click", () => { unlockAudio(); initGame(); });
+    playAgainBtn.addEventListener("click", () => { unlockAudio(); initGame(); });
+
+    musicBtn.addEventListener("click", () => {
+      ensureAudio();
+      musicEnabled = !musicEnabled;
+      musicBtn.textContent = musicEnabled ? "🎵 Music: On" : "🔇 Music: Off";
+      if (musicEnabled) startBGM();
+      else stopBGM();
+    });
+
+    sfxBtn.addEventListener("click", () => {
+      ensureAudio();
+      sfxEnabled = !sfxEnabled;
+      sfxBtn.textContent = sfxEnabled ? "🔊 SFX: On" : "🔇 SFX: Off";
+    });
+
+    // Register Service Worker for offline play
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+      });
+    }
+
+    initGame();
+  </script>
+</body>
+</html>
