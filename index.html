@@ -162,6 +162,21 @@
       80% { transform: translate(5px, 4px); }
     }
 
+    .flash-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 19;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.78), rgba(251, 191, 36, 0.28) 60%, transparent);
+      transition: opacity 0.28s ease-out;
+    }
+
+    .flash-overlay.active {
+      opacity: 1;
+      transition: none;
+    }
+
     .board {
       display: grid;
       grid-template-columns: repeat(8, 1fr);
@@ -353,7 +368,7 @@
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%) scale(0.6);
-      font-size: 1.9rem;
+      font-size: 1.8rem;
       font-weight: 900;
       color: #fde047;
       text-shadow: 0 4px 18px rgba(0, 0, 0, 0.9), 0 0 24px rgba(251, 191, 36, 0.7);
@@ -481,6 +496,7 @@
 
     <div class="board-wrap" id="boardWrap">
       <div class="board" id="board"></div>
+      <div class="flash-overlay" id="flashOverlay"></div>
       <div class="combo-toast" id="comboToast">COMBO x2!</div>
       <div class="overlay" id="gameOverOverlay">
         <h2>Game Over</h2>
@@ -518,6 +534,7 @@
 
     const boardWrap = document.getElementById("boardWrap");
     const boardEl = document.getElementById("board");
+    const flashOverlay = document.getElementById("flashOverlay");
     const scoreEl = document.getElementById("score");
     const movesEl = document.getElementById("moves");
     const bestEl = document.getElementById("best");
@@ -543,9 +560,12 @@
 
     bestEl.textContent = best;
 
-    // Web Audio API: Tiered SFX + 138 BPM Arcade BGM
+    // Web Audio API: Thunder Crush + 3x Pam Fanfare + Mega Blast + Limiter + 138 BPM BGM
     let audioCtx = null;
     let noiseBuffer = null;
+    let sfxLimiter = null;
+    let sfxMaster = null;
+    let bgmGain = null;
     let bgmTimer = null;
     let bgmStep = 0;
     const BPM = 138;
@@ -553,13 +573,40 @@
 
     function ensureAudio() {
       if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const bufSize = audioCtx.sampleRate * 0.4;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioCtx();
+
+        sfxLimiter = audioCtx.createDynamicsCompressor();
+        sfxLimiter.threshold.value = -9;
+        sfxLimiter.knee.value = 18;
+        sfxLimiter.ratio.value = 12;
+        sfxLimiter.attack.value = 0.002;
+        sfxLimiter.release.value = 0.28;
+
+        sfxMaster = audioCtx.createGain();
+        sfxMaster.gain.value = 1.0;
+
+        sfxLimiter.connect(sfxMaster);
+        sfxMaster.connect(audioCtx.destination);
+
+        bgmGain = audioCtx.createGain();
+        bgmGain.gain.value = 1.0;
+        bgmGain.connect(audioCtx.destination);
+
+        const bufSize = Math.floor(audioCtx.sampleRate * 2.8);
         noiseBuffer = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
         const data = noiseBuffer.getChannelData(0);
         for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
       }
       if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function duckBGM(amount = 0.35, holdSec = 0.65) {
+      if (!audioCtx || !bgmGain) return;
+      const now = audioCtx.currentTime;
+      bgmGain.gain.cancelScheduledValues(now);
+      bgmGain.gain.setTargetAtTime(amount, now, 0.015);
+      bgmGain.gain.setTargetAtTime(1.0, now + holdSec, 0.35);
     }
 
     function playTone(freq, duration = 0.08, type = "sine", volume = 0.08) {
@@ -573,140 +620,291 @@
       gain.gain.setValueAtTime(volume, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
       osc.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(sfxLimiter);
       osc.start(now);
       osc.stop(now + duration);
     }
 
-    function playCrushSound() {
+    function playThunderTail(now, { duration = 1.1, peak = 0.35, cutoffStart = 240, delay = 0.03 } = {}) {
+      const t = now + delay;
+      const thunder = audioCtx.createBufferSource();
+      thunder.buffer = noiseBuffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(cutoffStart, t);
+      filter.frequency.exponentialRampToValueAtTime(58, t + duration);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(Math.min(0.95, peak), t + 0.045);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+
+      thunder.connect(filter);
+      filter.connect(gain);
+      gain.connect(sfxLimiter);
+      thunder.start(t);
+      thunder.stop(t + duration + 0.05);
+    }
+
+    function playCrushSound(combo = 1) {
       if (!sfxEnabled) return;
       ensureAudio();
       const now = audioCtx.currentTime;
+      const comboBoost = Math.min(1 + Math.max(0, combo - 1) * 0.28, 1.85);
 
       const noise = audioCtx.createBufferSource();
       noise.buffer = noiseBuffer;
       const filter = audioCtx.createBiquadFilter();
       filter.type = "bandpass";
-      filter.frequency.setValueAtTime(1900, now);
-      filter.Q.setValueAtTime(1.4, now);
+      filter.frequency.setValueAtTime(combo >= 2 ? 1350 : 1950, now);
+      filter.Q.setValueAtTime(combo >= 3 ? 0.7 : 1.3, now);
       const nGain = audioCtx.createGain();
-      nGain.gain.setValueAtTime(0.16, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      const nDur = 0.16 + Math.min(combo, 4) * 0.05;
+      nGain.gain.setValueAtTime(Math.min(0.65, 0.24 * comboBoost), now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + nDur);
       noise.connect(filter);
       filter.connect(nGain);
-      nGain.connect(audioCtx.destination);
+      nGain.connect(sfxLimiter);
       noise.start(now);
-      noise.stop(now + 0.15);
+      noise.stop(now + nDur + 0.02);
 
       const osc = audioCtx.createOscillator();
       const oGain = audioCtx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(280, now);
-      osc.frequency.exponentialRampToValueAtTime(95, now + 0.12);
-      oGain.gain.setValueAtTime(0.14, now);
-      oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-      osc.connect(oGain);
-      oGain.connect(audioCtx.destination);
+      osc.type = combo >= 2 ? "sawtooth" : "triangle";
+      osc.frequency.setValueAtTime(combo >= 3 ? 165 : 230, now);
+      osc.frequency.exponentialRampToValueAtTime(combo >= 2 ? 34 : 68, now + 0.24);
+
+      const lp = audioCtx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(combo >= 2 ? 520 : 900, now);
+
+      oGain.gain.setValueAtTime(Math.min(0.75, 0.22 * comboBoost), now);
+      oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.connect(lp);
+      lp.connect(oGain);
+      oGain.connect(sfxLimiter);
       osc.start(now);
-      osc.stop(now + 0.14);
+      osc.stop(now + 0.3);
+
+      playThunderTail(now, {
+        duration: combo >= 3 ? 1.35 : combo === 2 ? 0.95 : 0.55,
+        peak: combo >= 3 ? 0.62 : combo === 2 ? 0.42 : 0.22,
+        cutoffStart: combo >= 3 ? 320 : 220,
+        delay: 0.02
+      });
+
+      if (combo >= 2) duckBGM(0.45, 0.65);
     }
 
-    function playBumbBumbSound(intensity = 1) {
+    function playPamFanfare(combo = 3) {
       if (!sfxEnabled) return;
       ensureAudio();
       const now = audioCtx.currentTime;
+      const climb = combo > 3 ? 1.12246 : 1.0;
+      const notes = [523.25, 659.25, 783.99, 1046.5].map((f) => f * climb);
+      const spacing = 0.11;
 
-      [0, 0.11, 0.22].slice(0, intensity >= 3 ? 3 : 2).forEach((offset, idx) => {
+      playThunderTail(now, {
+        duration: 1.45,
+        peak: 0.62,
+        cutoffStart: 310,
+        delay: 0
+      });
+
+      const pamFilter = audioCtx.createBiquadFilter();
+      pamFilter.type = "lowpass";
+      pamFilter.frequency.setValueAtTime(2800, now);
+      pamFilter.connect(sfxLimiter);
+
+      notes.forEach((freq, idx) => {
+        const t = now + idx * spacing;
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(freq * 0.94, t);
+        osc.frequency.exponentialRampToValueAtTime(freq, t + 0.025);
+
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.32, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+
+        osc.connect(gain);
+        gain.connect(pamFilter);
+        osc.start(t);
+        osc.stop(t + 0.17);
+
+        const sub = audioCtx.createOscillator();
+        const sGain = audioCtx.createGain();
+        sub.type = "triangle";
+        sub.frequency.setValueAtTime(freq * 0.5, t);
+        sub.frequency.exponentialRampToValueAtTime(freq * 0.25, t + 0.12);
+
+        sGain.gain.setValueAtTime(0.24, t);
+        sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+
+        sub.connect(sGain);
+        sGain.connect(sfxLimiter);
+        sub.start(t);
+        sub.stop(t + 0.14);
+      });
+
+      duckBGM(0.28, 0.95);
+    }
+
+    function playBumbBumbSound(intensity = 1, isNitroOrBomb = true) {
+      if (!sfxEnabled) return;
+      ensureAudio();
+      const now = audioCtx.currentTime;
+      const mult = isNitroOrBomb ? 1.35 : 1.0;
+
+      const slams = intensity >= 3 ? [0, 0.09, 0.19] : [0, 0.11];
+      slams.forEach((offset, idx) => {
         const t = now + offset;
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
-        osc.type = "sine";
-        const startFreq = 145 + idx * 32;
-        osc.frequency.setValueAtTime(startFreq, t);
-        osc.frequency.exponentialRampToValueAtTime(30, t + 0.25);
-        gain.gain.setValueAtTime(Math.min(0.4, 0.26 + intensity * 0.04), t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.27);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime((155 + idx * 28) * (isNitroOrBomb ? 0.9 : 1), t);
+        osc.frequency.exponentialRampToValueAtTime(24, t + 0.38);
+
+        const lp = audioCtx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(480, t);
+
+        gain.gain.setValueAtTime(Math.min(0.95, (0.38 + intensity * 0.08) * mult), t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+        osc.connect(lp);
+        lp.connect(gain);
+        gain.connect(sfxLimiter);
         osc.start(t);
-        osc.stop(t + 0.28);
+        osc.stop(t + 0.45);
       });
 
       const blast = audioCtx.createBufferSource();
       blast.buffer = noiseBuffer;
       const filter = audioCtx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.setValueAtTime(1600, now + 0.04);
-      filter.frequency.exponentialRampToValueAtTime(150, now + 0.42);
+      filter.frequency.setValueAtTime(2400, now + 0.02);
+      filter.frequency.exponentialRampToValueAtTime(95, now + 0.85);
       const bGain = audioCtx.createGain();
-      bGain.gain.setValueAtTime(0.24, now + 0.04);
-      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+      bGain.gain.setValueAtTime(Math.min(0.9, 0.48 * mult), now + 0.02);
+      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
       blast.connect(filter);
       filter.connect(bGain);
-      bGain.connect(audioCtx.destination);
-      blast.start(now + 0.04);
-      blast.stop(now + 0.45);
+      bGain.connect(sfxLimiter);
+      blast.start(now + 0.02);
+      blast.stop(now + 0.95);
+
+      playThunderTail(now, {
+        duration: 2.15,
+        peak: 0.85,
+        cutoffStart: 380,
+        delay: 0.04
+      });
+
+      duckBGM(0.22, 1.35);
+    }
+
+    function playMegaBlastSound() {
+      if (!sfxEnabled) return;
+      ensureAudio();
+      const now = audioCtx.currentTime;
+
+      [0, 0.14].forEach((offset, idx) => {
+        const t = now + offset;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(idx === 0 ? 140 : 105, t);
+        osc.frequency.exponentialRampToValueAtTime(20, t + 0.65);
+
+        const lp = audioCtx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(420, t);
+
+        gain.gain.setValueAtTime(0.95, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.72);
+        osc.connect(lp);
+        lp.connect(gain);
+        gain.connect(sfxLimiter);
+        osc.start(t);
+        osc.stop(t + 0.76);
+      });
+
+      const blast = audioCtx.createBufferSource();
+      blast.buffer = noiseBuffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(2600, now);
+      filter.frequency.exponentialRampToValueAtTime(75, now + 1.25);
+
+      const bGain = audioCtx.createGain();
+      bGain.gain.setValueAtTime(0.88, now);
+      bGain.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+      blast.connect(filter);
+      filter.connect(bGain);
+      bGain.connect(sfxLimiter);
+      blast.start(now);
+      blast.stop(now + 1.35);
+
+      playThunderTail(now, {
+        duration: 2.55,
+        peak: 0.95,
+        cutoffStart: 420,
+        delay: 0.03
+      });
+
+      duckBGM(0.14, 1.8);
     }
 
     function playComboPuPuSound(combo) {
       if (!sfxEnabled) return;
       ensureAudio();
       const now = audioCtx.currentTime;
-      const tier = Math.max(0, combo - 3);
-      const notesCount = Math.min(4 + tier, 8);
-      const scale = [659.25, 783.99, 987.77, 1174.66, 1318.51, 1567.98, 1975.53, 2093.0];
-      const octaveBoost = tier >= 3 ? 1.25 : tier >= 1 ? 1.12246 : 1;
+      const tier = Math.max(0, combo - 2);
+      const notesCount = Math.min(5 + tier * 2, 10);
+      const scale = [523.25, 659.25, 783.99, 1046.5, 1174.66, 1318.51, 1567.98, 1975.53, 2093.0, 2637.02];
+      const gainScale = Math.min(1 + tier * 0.22, 1.75);
+
+      playThunderTail(now, {
+        duration: Math.min(1.15 + tier * 0.35, 2.25),
+        peak: Math.min(0.88, 0.45 + tier * 0.14),
+        cutoffStart: 280 + tier * 45,
+        delay: 0
+      });
 
       const sparkleFilter = audioCtx.createBiquadFilter();
       sparkleFilter.type = "highshelf";
-      sparkleFilter.frequency.setValueAtTime(1800, now);
-      sparkleFilter.gain.setValueAtTime(6, now);
-      sparkleFilter.connect(audioCtx.destination);
+      sparkleFilter.frequency.setValueAtTime(1700, now);
+      sparkleFilter.gain.setValueAtTime(7 + tier * 2, now);
+      sparkleFilter.connect(sfxLimiter);
 
       for (let i = 0; i < notesCount; i++) {
-        const t = now + i * 0.055;
-        const freq = scale[Math.min(i, scale.length - 1)] * octaveBoost;
+        const t = now + i * 0.045;
+        const freq = scale[Math.min(i, scale.length - 1)] * (tier >= 2 ? 1.12246 : 1);
 
         const tri = audioCtx.createOscillator();
         const tGain = audioCtx.createGain();
-        tri.type = "triangle";
-        tri.frequency.setValueAtTime(freq * 0.96, t);
-        tri.frequency.exponentialRampToValueAtTime(freq * 1.04, t + 0.045);
+        tri.type = "sawtooth";
+        tri.frequency.setValueAtTime(freq * 0.98, t);
+        tri.frequency.exponentialRampToValueAtTime(freq * 1.05, t + 0.05);
         tGain.gain.setValueAtTime(0.001, t);
-        tGain.gain.linearRampToValueAtTime(0.14, t + 0.008);
-        tGain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
-        tri.connect(tGain);
+        tGain.gain.linearRampToValueAtTime(Math.min(0.32, 0.15 * gainScale), t + 0.008);
+        tGain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+
+        const lp = audioCtx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(3400, t);
+
+        tri.connect(lp);
+        lp.connect(tGain);
         tGain.connect(sparkleFilter);
         tri.start(t);
-        tri.stop(t + 0.14);
-
-        const bell = audioCtx.createOscillator();
-        const bGain = audioCtx.createGain();
-        bell.type = "sine";
-        bell.frequency.setValueAtTime(freq * 2, t);
-        bGain.gain.setValueAtTime(0.001, t);
-        bGain.gain.linearRampToValueAtTime(0.075, t + 0.006);
-        bGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-        bell.connect(bGain);
-        bGain.connect(sparkleFilter);
-        bell.start(t);
-        bell.stop(t + 0.17);
+        tri.stop(t + 0.16);
       }
 
-      if (combo >= 4) {
-        const dingT = now + notesCount * 0.055 + 0.02;
-        const ding = audioCtx.createOscillator();
-        const dGain = audioCtx.createGain();
-        ding.type = "sine";
-        ding.frequency.setValueAtTime(1567.98, dingT);
-        ding.frequency.setValueAtTime(2093.0, dingT + 0.06);
-        dGain.gain.setValueAtTime(0.13, dingT);
-        dGain.gain.exponentialRampToValueAtTime(0.001, dingT + 0.28);
-        ding.connect(dGain);
-        dGain.connect(sparkleFilter);
-        ding.start(dingT);
-        ding.stop(dingT + 0.3);
-      }
+      duckBGM(0.32, 1.0);
     }
 
     function playInvalidSound() {
@@ -729,7 +927,7 @@
       gain.gain.setValueAtTime(0.18, time);
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.14);
       osc.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(bgmGain);
       osc.start(time);
       osc.stop(time + 0.15);
     }
@@ -745,7 +943,7 @@
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.09);
       src.connect(filter);
       filter.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(bgmGain);
       src.start(time);
       src.stop(time + 0.1);
     }
@@ -761,7 +959,7 @@
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.035);
       src.connect(filter);
       filter.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(bgmGain);
       src.start(time);
       src.stop(time + 0.04);
     }
@@ -779,7 +977,7 @@
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.13);
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(bgmGain);
       osc.start(time);
       osc.stop(time + 0.14);
     }
@@ -796,7 +994,7 @@
       filter.frequency.setValueAtTime(2400, time);
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(bgmGain);
       osc.start(time);
       osc.stop(time + dur + 0.01);
     }
@@ -899,7 +1097,7 @@
     function showToast(text) {
       comboToast.textContent = text;
       comboToast.classList.add("show");
-      setTimeout(() => comboToast.classList.remove("show"), 700);
+      setTimeout(() => comboToast.classList.remove("show"), 750);
     }
 
     function triggerShake() {
@@ -907,6 +1105,13 @@
       void boardWrap.offsetWidth;
       boardWrap.classList.add("shake");
       setTimeout(() => boardWrap.classList.remove("shake"), 380);
+    }
+
+    function triggerFlash() {
+      flashOverlay.classList.add("active");
+      requestAnimationFrame(() => {
+        flashOverlay.classList.remove("active");
+      });
     }
 
     function spawnBombRing(r, c, radiusCells = 3.1) {
@@ -922,6 +1127,19 @@
       ring.style.top = `${(r + 0.5) * cellH}px`;
       boardWrap.appendChild(ring);
       setTimeout(() => ring.remove(), 500);
+    }
+
+    function spawnMegaBlastVisuals(r, c, fullBoard = false) {
+      spawnBombRing(r, c, 4.4);
+      setTimeout(() => spawnBombRing(r, c, 6.2), 90);
+      spawnLineBeam("h", r);
+      spawnLineBeam("v", c);
+      if (fullBoard) {
+        for (let i = 0; i < ROWS; i += 2) spawnLineBeam("h", i);
+        for (let j = 0; j < COLS; j += 2) spawnLineBeam("v", j);
+      }
+      triggerShake();
+      triggerFlash();
     }
 
     function spawnParticles(r, c, color, count = 6) {
@@ -964,258 +1182,115 @@
       boardEl.innerHTML = "";
       for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
+          const gem = grid[r][c];
           const cell = document.createElement("div");
           cell.className = "cell";
-          const key = `${r},${c}`;
-          const gem = grid[r][c];
+          cell.dataset.r = r;
+          cell.dataset.c = c;
 
-          if (selected && selected.r === r && selected.c === c) cell.classList.add("selected");
-          if (matchedSet.has(key)) cell.classList.add("matched");
-
-          const isHinted = hintedPair && (
-            (hintedPair.a.r === r && hintedPair.a.c === c) ||
-            (hintedPair.b.r === r && hintedPair.b.c === c)
-          );
-          if (isHinted) cell.classList.add("hinted");
-
-          if (gem !== null) {
-            let html = GEM_SVGS[gem.type];
-            if (gem.power === "b") {
-              cell.classList.add("power-b");
-              html += `<div class="power-badge">💣</div>`;
-            } else if (gem.power === "h") {
-              cell.classList.add("power-h");
-              html += `<div class="power-badge">↔</div>`;
-            } else if (gem.power === "v") {
-              cell.classList.add("power-v");
-              html += `<div class="power-badge">↕</div>`;
-            } else if (gem.power === "x") {
-              cell.classList.add("power-x");
-              html += `<div class="power-badge">✦</div>`;
+          if (gem) {
+            cell.innerHTML = GEM_SVGS[gem.type];
+            if (gem.power) {
+              cell.classList.add(`power-${gem.power}`);
+              const badge = document.createElement("div");
+              badge.className = "power-badge";
+              badge.textContent =
+                gem.power === "b" ? "💣" :
+                gem.power === "h" ? "↔" :
+                gem.power === "v" ? "↕" : "✦";
+              cell.appendChild(badge);
             }
-            if (isHinted) {
-              html += `<div class="hint-icon">💡</div>`;
-            }
-            cell.innerHTML = html;
           }
 
-          cell.addEventListener("click", () => handleCellClick(r, c));
-          cell.addEventListener("pointerdown", (e) => {
-            unlockAudio();
-            if (isBusy) return;
-            dragStart = { r, c, x: e.clientX, y: e.clientY };
-          });
+          if (selected && selected.r === r && selected.c === c) {
+            cell.classList.add("selected");
+          }
 
+          if (hintedPair && ((hintedPair.a.r === r && hintedPair.a.c === c) || (hintedPair.b.r === r && hintedPair.b.c === c))) {
+            cell.classList.add("hinted");
+            const icon = document.createElement("div");
+            icon.className = "hint-icon";
+            icon.textContent = "💡";
+            cell.appendChild(icon);
+          }
+
+          if (matchedSet.has(`${r},${c}`)) {
+            cell.classList.add("matched");
+          }
+
+          cell.addEventListener("pointerdown", onPointerDown);
           boardEl.appendChild(cell);
         }
       }
     }
 
-    function findBestHint() {
-      for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-          const dirs = [
-            { r, c: c + 1 },
-            { r: r + 1, c }
-          ];
-          for (const next of dirs) {
-            if (next.r >= ROWS || next.c >= COLS) continue;
-            const gemA = grid[r][c];
-            const gemB = grid[next.r][next.c];
-            if (!gemA || !gemB) continue;
+    function onPointerDown(e) {
+      if (isBusy || moves <= 0) return;
+      unlockAudio();
+      const r = Number(e.currentTarget.dataset.r);
+      const c = Number(e.currentTarget.dataset.c);
+      dragStart = { r, c, x: e.clientX, y: e.clientY };
 
-            if (gemA.power && gemB.power) {
-              return { a: { r, c }, b: next };
-            }
-
-            swap({ r, c }, next);
-            const hasMatch = findMatchGroups().matched.size > 0;
-            swap({ r, c }, next);
-            if (hasMatch) return { a: { r, c }, b: next };
-          }
-        }
+      if (!selected) {
+        selected = { r, c };
+        renderBoard();
+      } else if (selected.r === r && selected.c === c) {
+        selected = null;
+        renderBoard();
+      } else if (Math.abs(selected.r - r) + Math.abs(selected.c - c) === 1) {
+        const a = selected;
+        selected = null;
+        attemptSwap(a, { r, c });
+      } else {
+        selected = { r, c };
+        renderBoard();
       }
-      return null;
     }
 
-    window.addEventListener("pointerup", async (e) => {
-      if (!dragStart || isBusy) {
-        dragStart = null;
-        return;
-      }
+    window.addEventListener("pointermove", (e) => {
+      if (!dragStart || isBusy || moves <= 0) return;
       const dx = e.clientX - dragStart.x;
       const dy = e.clientY - dragStart.y;
-      const threshold = 22;
+      const threshold = 24;
+      if (Math.hypot(dx, dy) < threshold) return;
 
-      if (Math.abs(dx) > threshold || Math.abs(dy) > threshold) {
-        let nr = dragStart.r;
-        let nc = dragStart.c;
-        if (Math.abs(dx) > Math.abs(dy)) nc += dx > 0 ? 1 : -1;
-        else nr += dy > 0 ? 1 : -1;
+      let tr = dragStart.r;
+      let tc = dragStart.c;
+      if (Math.abs(dx) > Math.abs(dy)) tc += dx > 0 ? 1 : -1;
+      else tr += dy > 0 ? 1 : -1;
 
-        const first = { r: dragStart.r, c: dragStart.c };
-        dragStart = null;
-        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
-          selected = null;
-          hintedPair = null;
-          await attemptSwap(first, { r: nr, c: nc });
-        }
-      } else {
-        dragStart = null;
+      const from = { r: dragStart.r, c: dragStart.c };
+      dragStart = null;
+      selected = null;
+
+      if (tr >= 0 && tr < ROWS && tc >= 0 && tc < COLS) {
+        attemptSwap(from, { r: tr, c: tc });
       }
     });
 
-    function isAdjacent(a, b) {
-      return Math.abs(a.r - b.r) + Math.abs(a.c - b.c) === 1;
-    }
+    window.addEventListener("pointerup", () => {
+      dragStart = null;
+    });
 
-    function swap(a, b) {
-      const temp = grid[a.r][a.c];
+    function swapCells(a, b) {
+      const tmp = grid[a.r][a.c];
       grid[a.r][a.c] = grid[b.r][b.c];
-      grid[b.r][b.c] = temp;
+      grid[b.r][b.c] = tmp;
     }
 
-    function addArea(set, centerR, centerC, radius) {
-      for (let r = centerR - radius; r <= centerR + radius; r++) {
-        for (let c = centerC - radius; c <= centerC + radius; c++) {
-          if (r >= 0 && r < ROWS && c >= 0 && c < COLS) set.add(`${r},${c}`);
-        }
-      }
-    }
-
-    function addRow(set, r) {
-      if (r < 0 || r >= ROWS) return;
-      for (let c = 0; c < COLS; c++) set.add(`${r},${c}`);
-    }
-
-    function addCol(set, c) {
-      if (c < 0 || c >= COLS) return;
-      for (let r = 0; r < ROWS; r++) set.add(`${r},${c}`);
-    }
-
-    async function executePowerSwapCombo(first, second) {
-      const gemA = grid[first.r][first.c];
-      const gemB = grid[second.r][second.c];
-      if (!gemA?.power || !gemB?.power) return false;
-
-      const pA = gemA.power;
-      const pB = gemB.power;
-      const matched = new Set([`${first.r},${first.c}`, `${second.r},${second.c}`]);
-      let toast = "SUPER COMBO!";
-      let bonus = 250;
-      let intensity = 3;
-
-      const hasBomb = pA === "b" || pB === "b";
-      const hasCross = pA === "x" || pB === "x";
-      const isLineA = pA === "h" || pA === "v";
-      const isLineB = pB === "h" || pB === "v";
-
-      if (pA === "x" && pB === "x") {
-        toast = "BOARD WIPE!";
-        bonus = 800;
-        intensity = 4;
-        for (let r = 0; r < ROWS; r++) {
-          addRow(matched, r);
-          if (r % 2 === 0) spawnLineBeam("h", r);
-        }
-        spawnBombRing(second.r, second.c, 6.5);
-      } else if (hasBomb && hasCross) {
-        toast = "MEGA CATACLYSM!";
-        bonus = 550;
-        intensity = 4;
-        [-1, 0, 1].forEach((d) => {
-          addRow(matched, second.r + d);
-          addCol(matched, second.c + d);
-          if (second.r + d >= 0 && second.r + d < ROWS) spawnLineBeam("h", second.r + d);
-          if (second.c + d >= 0 && second.c + d < COLS) spawnLineBeam("v", second.c + d);
-        });
-        spawnBombRing(second.r, second.c, 5.5);
-      } else if (pA === "b" && pB === "b") {
-        toast = "DOUBLE BOMB!";
-        bonus = 450;
-        intensity = 4;
-        addArea(matched, second.r, second.c, 2);
-        spawnBombRing(first.r, first.c, 4.2);
-        spawnBombRing(second.r, second.c, 4.6);
-      } else if (hasBomb && (isLineA || isLineB)) {
-        toast = "MEGA BLAST!";
-        bonus = 350;
-        intensity = 3;
-        const linePower = isLineA ? pA : pB;
-        if (linePower === "h") {
-          [-1, 0, 1].forEach((d) => {
-            addRow(matched, second.r + d);
-            if (second.r + d >= 0 && second.r + d < ROWS) spawnLineBeam("h", second.r + d);
-          });
-        } else {
-          [-1, 0, 1].forEach((d) => {
-            addCol(matched, second.c + d);
-            if (second.c + d >= 0 && second.c + d < COLS) spawnLineBeam("v", second.c + d);
-          });
-        }
-        spawnBombRing(second.r, second.c, 3.8);
-      } else if (hasCross && (isLineA || isLineB)) {
-        toast = "SUPER CROSS!";
-        bonus = 320;
-        intensity = 3;
-        addRow(matched, second.r);
-        addCol(matched, second.c);
-        spawnLineBeam("h", second.r);
-        spawnLineBeam("v", second.c);
-      } else {
-        toast = "CROSS LASER!";
-        bonus = 240;
-        intensity = 2;
-        addRow(matched, second.r);
-        addCol(matched, second.c);
-        spawnLineBeam("h", second.r);
-        spawnLineBeam("v", second.c);
-      }
-
-      playBumbBumbSound(intensity);
-      triggerShake();
-      showToast(toast);
-
-      matched.forEach((key) => {
-        const [r, c] = key.split(",").map(Number);
-        if (grid[r][c]) spawnParticles(r, c, GEM_COLORS[grid[r][c].type], 10);
-      });
-
-      renderBoard(matched);
-      await delay(260);
-
-      matched.forEach((key) => {
-        const [r, c] = key.split(",").map(Number);
-        grid[r][c] = null;
-      });
-
-      score += matched.size * 15 + bonus;
-      updateHUD();
-
-      applyGravityAndRefill();
-      renderBoard();
-      await delay(180);
-      await resolveMatches(2);
-      return true;
-    }
-
-    function findMatchGroups() {
-      const matched = new Set();
-      const spawns = [];
-      let maxRun = 0;
-
+    function findMatches() {
+      const groups = [];
       for (let r = 0; r < ROWS; r++) {
         let c = 0;
         while (c < COLS) {
-          if (!grid[r][c]) { c++; continue; }
+          const gem = grid[r][c];
+          if (!gem) { c++; continue; }
           let end = c + 1;
-          while (end < COLS && grid[r][end] && grid[r][end].type === grid[r][c].type) end++;
-          const len = end - c;
-          if (len >= 3) {
-            if (len > maxRun) maxRun = len;
-            for (let k = c; k < end; k++) matched.add(`${r},${k}`);
-            if (len === 4) spawns.push({ r, c: c + 1, type: grid[r][c].type, power: "b" });
-            else if (len >= 5) spawns.push({ r, c: c + 2, type: grid[r][c].type, power: "x" });
+          while (end < COLS && grid[r][end] && grid[r][end].type === gem.type) end++;
+          if (end - c >= 3) {
+            const cells = [];
+            for (let k = c; k < end; k++) cells.push({ r, c: k });
+            groups.push({ dir: "h", cells, type: gem.type });
           }
           c = end;
         }
@@ -1224,237 +1299,282 @@
       for (let c = 0; c < COLS; c++) {
         let r = 0;
         while (r < ROWS) {
-          if (!grid[r][c]) { r++; continue; }
+          const gem = grid[r][c];
+          if (!gem) { r++; continue; }
           let end = r + 1;
-          while (end < ROWS && grid[end][c] && grid[end][c].type === grid[r][c].type) end++;
-          const len = end - r;
-          if (len >= 3) {
-            if (len > maxRun) maxRun = len;
-            for (let k = r; k < end; k++) matched.add(`${k},${c}`);
-            if (len === 4) spawns.push({ r: r + 1, c, type: grid[r][c].type, power: "b" });
-            else if (len >= 5) spawns.push({ r: r + 2, c, type: grid[r][c].type, power: "x" });
+          while (end < ROWS && grid[end][c] && grid[end][c].type === gem.type) end++;
+          if (end - r >= 3) {
+            const cells = [];
+            for (let k = r; k < end; k++) cells.push({ r: k, c });
+            groups.push({ dir: "v", cells, type: gem.type });
           }
           r = end;
         }
       }
-
-      return { matched, spawns, maxRun };
+      return groups;
     }
 
-    function applyGravityAndRefill() {
-      for (let c = 0; c < COLS; c++) {
-        let writeRow = ROWS - 1;
-        for (let r = ROWS - 1; r >= 0; r--) {
-          if (grid[r][c] !== null) {
-            grid[writeRow][c] = grid[r][c];
-            if (writeRow !== r) grid[r][c] = null;
-            writeRow--;
+    function hasValidMove() {
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const dirs = [[0, 1], [1, 0]];
+          for (const [dr, dc] of dirs) {
+            const nr = r + dr, nc = c + dc;
+            if (nr >= ROWS || nc >= COLS) continue;
+            swapCells({ r, c }, { r: nr, c: nc });
+            const ok = findMatches().length > 0;
+            swapCells({ r, c }, { r: nr, c: nc });
+            if (ok) return { a: { r, c }, b: { r: nr, c: nc } };
           }
         }
-        while (writeRow >= 0) {
-          grid[writeRow][c] = randomGem();
-          writeRow--;
-        }
       }
+      return null;
     }
 
-    const delay = (ms) => new Promise((res) => setTimeout(res, ms));
+    function expandPowerUps(toClear, queue) {
+      const visited = new Set();
+      while (queue.length > 0) {
+        const { r, c } = queue.shift();
+        const key = `${r},${c}`;
+        if (visited.has(key)) continue;
+        visited.add(key);
 
-    async function resolveMatches(startCombo = 1) {
-      let combo = startCombo;
-      while (true) {
-        const { matched, spawns, maxRun } = findMatchGroups();
-        if (matched.size === 0) break;
+        const gem = grid[r]?.[c];
+        if (!gem || !gem.power) continue;
 
-        const queue = Array.from(matched);
-        const triggeredBeams = [];
-        const triggeredBombs = [];
-        const usedPower = new Set();
-
-        while (queue.length > 0) {
-          const key = queue.shift();
-          const [r, c] = key.split(",").map(Number);
-          const gem = grid[r][c];
-          if (!gem || !gem.power || usedPower.has(key)) continue;
-
-          usedPower.add(key);
-
-          if (gem.power === "b") {
-            triggeredBombs.push({ r, c });
-            addArea(matched, r, c, 1);
-            for (let dr = -1; dr <= 1; dr++) {
-              for (let dc = -1; dc <= 1; dc++) {
-                const nr = r + dr;
-                const nc = c + dc;
-                if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) queue.push(`${nr},${nc}`);
+        if (gem.power === "h") {
+          spawnLineBeam("h", r);
+          for (let k = 0; k < COLS; k++) {
+            toClear.add(`${r},${k}`);
+            queue.push({ r, c: k });
+          }
+        } else if (gem.power === "v") {
+          spawnLineBeam("v", c);
+          for (let k = 0; k < ROWS; k++) {
+            toClear.add(`${k},${c}`);
+            queue.push({ r: k, c });
+          }
+        } else if (gem.power === "x") {
+          spawnLineBeam("h", r);
+          spawnLineBeam("v", c);
+          for (let k = 0; k < COLS; k++) { toClear.add(`${r},${k}`); queue.push({ r, c: k }); }
+          for (let k = 0; k < ROWS; k++) { toClear.add(`${k},${c}`); queue.push({ r: k, c }); }
+        } else if (gem.power === "b") {
+          spawnBombRing(r, c, 3.2);
+          for (let dr = -2; dr <= 2; dr++) {
+            for (let dc = -2; dc <= 2; dc++) {
+              const nr = r + dr, nc = c + dc;
+              if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+                toClear.add(`${nr},${nc}`);
+                queue.push({ r: nr, c: nc });
               }
             }
           }
-          if (gem.power === "h" || gem.power === "x") {
-            triggeredBeams.push({ type: "h", index: r });
-            for (let cc = 0; cc < COLS; cc++) {
-              const nk = `${r},${cc}`;
-              if (!matched.has(nk)) { matched.add(nk); queue.push(nk); }
-            }
-          }
-          if (gem.power === "v" || gem.power === "x") {
-            triggeredBeams.push({ type: "v", index: c });
-            for (let rr = 0; rr < ROWS; rr++) {
-              const nk = `${rr},${c}`;
-              if (!matched.has(nk)) { matched.add(nk); queue.push(nk); }
-            }
-          }
         }
-
-        if (combo >= 3) {
-          playComboPuPuSound(combo);
-          showToast(`MEGA COMBO x${combo}!`);
-        } else if (triggeredBombs.length > 0 || triggeredBeams.length > 0 || maxRun >= 4 || spawns.length > 0) {
-          playBumbBumbSound(triggeredBombs.length * 2 + triggeredBeams.length);
-          triggerShake();
-          showToast(triggeredBombs.length > 0 ? "BIG BOMB!" : "LINE CLEAR!");
-        } else {
-          playCrushSound();
-          if (combo === 2) showToast("COMBO x2!");
-        }
-
-        triggeredBombs.forEach((b) => spawnBombRing(b.r, b.c));
-        triggeredBeams.forEach((b) => spawnLineBeam(b.type, b.index));
-
-        matched.forEach((key) => {
-          const [r, c] = key.split(",").map(Number);
-          if (grid[r][c]) {
-            const extra = triggeredBombs.length > 0 ? 10 : 6;
-            spawnParticles(r, c, GEM_COLORS[grid[r][c].type], extra);
-          }
-        });
-
-        renderBoard(matched);
-        await delay(240);
-
-        matched.forEach((key) => {
-          const [r, c] = key.split(",").map(Number);
-          grid[r][c] = null;
-        });
-
-        spawns.forEach((sp) => {
-          if (!usedPower.has(`${sp.r},${sp.c}`)) {
-            grid[sp.r][sp.c] = { type: sp.type, power: sp.power };
-          }
-        });
-
-        score += matched.size * 10 * combo + triggeredBeams.length * 50 + triggeredBombs.length * 120;
-        updateHUD();
-
-        applyGravityAndRefill();
-        renderBoard();
-        await delay(175);
-        combo++;
       }
     }
 
-    async function attemptSwap(first, second) {
-      if (isBusy || moves <= 0) return;
+    async function attemptSwap(a, b) {
       isBusy = true;
       hintedPair = null;
-
-      const gemA = grid[first.r][first.c];
-      const gemB = grid[second.r][second.c];
-      const isDoublePowerSwap = Boolean(gemA?.power && gemB?.power);
-
-      swap(first, second);
-      playTone(320, 0.04, "sine", 0.04);
+      swapCells(a, b);
       renderBoard();
-      await delay(120);
 
-      if (isDoublePowerSwap) {
-        moves--;
-        updateHUD();
-        await executePowerSwapCombo(first, second);
-        if (moves <= 0) {
-          playGameOverSound();
-          finalScoreText.textContent = `Final Score: ${score}`;
-          overlay.classList.add("show");
-        }
-      } else if (findMatchGroups().matched.size > 0) {
-        moves--;
-        updateHUD();
-        await resolveMatches();
-        if (moves <= 0) {
-          playGameOverSound();
-          finalScoreText.textContent = `Final Score: ${score}`;
-          overlay.classList.add("show");
-        }
-      } else {
+      const groups = findMatches();
+      const gemA = grid[a.r][a.c];
+      const gemB = grid[b.r][b.c];
+      const isMegaPair = Boolean(gemA?.power && gemB?.power);
+      const specialSwap =
+        isMegaPair ||
+        gemA?.power === "b" ||
+        gemB?.power === "b";
+
+      if (groups.length === 0 && !specialSwap) {
         playInvalidSound();
-        swap(first, second);
+        await new Promise((res) => setTimeout(res, 220));
+        swapCells(a, b);
         renderBoard();
+        isBusy = false;
+        return;
+      }
+
+      moves--;
+      updateHUD();
+
+      let combo = 0;
+      let firstMove = true;
+
+      while (true) {
+        const currentGroups = firstMove ? groups : findMatches();
+        const toClear = new Set();
+        const powerQueue = [];
+        const creations = [];
+        let triggeredMegaBlast = false;
+        let triggeredNitroOrBomb = specialSwap && firstMove;
+
+        if (firstMove && isMegaPair) {
+          triggeredMegaBlast = true;
+          const bothBombs = gemA.power === "b" && gemB.power === "b";
+          spawnMegaBlastVisuals(b.r, b.c, bothBombs);
+          playMegaBlastSound();
+          showToast(bothBombs ? "APOCALYPSE BOMB!" : "MEGA NITRO BLAST!");
+
+          if (bothBombs) {
+            for (let r = 0; r < ROWS; r++) {
+              for (let c = 0; c < COLS; c++) toClear.add(`${r},${c}`);
+            }
+          } else {
+            for (let k = 0; k < COLS; k++) toClear.add(`${b.r},${k}`);
+            for (let k = 0; k < ROWS; k++) toClear.add(`${k},${b.c}`);
+            for (let dr = -2; dr <= 2; dr++) {
+              for (let dc = -2; dc <= 2; dc++) {
+                const nr = b.r + dr, nc = b.c + dc;
+                if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+                  toClear.add(`${nr},${nc}`);
+                }
+              }
+            }
+          }
+          score += 500;
+          updateHUD();
+        } else if (firstMove && specialSwap) {
+          if (gemA?.power) { toClear.add(`${a.r},${a.c}`); powerQueue.push(a); }
+          if (gemB?.power) { toClear.add(`${b.r},${b.c}`); powerQueue.push(b); }
+        }
+
+        for (const g of currentGroups) {
+          for (const pt of g.cells) {
+            toClear.add(`${pt.r},${pt.c}`);
+            const p = grid[pt.r][pt.c]?.power;
+            if (p) {
+              powerQueue.push(pt);
+              if (p === "b" || p === "h" || p === "v" || p === "x") triggeredNitroOrBomb = true;
+            }
+          }
+          if (g.cells.length >= 5) {
+            const center = g.cells[Math.floor(g.cells.length / 2)];
+            creations.push({ r: center.r, c: center.c, type: g.type, power: "b" });
+            triggeredNitroOrBomb = true;
+          } else if (g.cells.length === 4) {
+            const center = g.cells[Math.floor(g.cells.length / 2)];
+            creations.push({ r: center.r, c: center.c, type: g.type, power: g.dir === "h" ? "v" : "h" });
+            triggeredNitroOrBomb = true;
+          }
+        }
+
+        firstMove = false;
+        if (toClear.size === 0) break;
+
+        combo++;
+        expandPowerUps(toClear, powerQueue);
+
+        const gained = toClear.size * 10 * combo + (triggeredNitroOrBomb ? 120 : 0);
+        score += gained;
+        updateHUD();
+
+        for (const key of toClear) {
+          const [r, c] = key.split(",").map(Number);
+          const color = GEM_COLORS[grid[r][c]?.type || 0];
+          spawnParticles(r, c, color, triggeredMegaBlast ? 14 : triggeredNitroOrBomb ? 10 : 6);
+        }
+
+        if (triggeredMegaBlast) {
+          // Mega blast sound & visuals already played above
+        } else if (triggeredNitroOrBomb) {
+          triggerShake();
+          triggerFlash();
+          playBumbBumbSound(Math.max(combo, 2), true);
+          showToast(combo >= 2 ? `NITRO COMBO x${combo}!` : "NITRO CRUSH!");
+        } else if (combo === 3) {
+          triggerShake();
+          playCrushSound(combo);
+          playPamFanfare(combo);
+          showToast("PAM PAM PAM PAM! x3");
+        } else if (combo >= 2) {
+          triggerShake();
+          playCrushSound(combo);
+          playComboPuPuSound(combo);
+          showToast(`THUNDER COMBO x${combo}!`);
+        } else {
+          playCrushSound(1);
+        }
+
+        renderBoard(toClear);
+        await new Promise((res) => setTimeout(res, 260));
+
+        for (const key of toClear) {
+          const [r, c] = key.split(",").map(Number);
+          grid[r][c] = null;
+        }
+        for (const cr of creations) {
+          grid[cr.r][cr.c] = { type: cr.type, power: cr.power };
+        }
+
+        // Gravity drop
+        for (let c = 0; c < COLS; c++) {
+          let writeRow = ROWS - 1;
+          for (let r = ROWS - 1; r >= 0; r--) {
+            if (grid[r][c]) {
+              grid[writeRow][c] = grid[r][c];
+              if (writeRow !== r) grid[r][c] = null;
+              writeRow--;
+            }
+          }
+          for (let r = writeRow; r >= 0; r--) {
+            grid[r][c] = randomGem();
+          }
+        }
+
+        renderBoard();
+        await new Promise((res) => setTimeout(res, 200));
+      }
+
+      if (!hasValidMove() && moves > 0) {
+        showToast("SHUFFLING!");
+        initGame();
+      }
+
+      if (moves <= 0) {
+        playGameOverSound();
+        finalScoreText.textContent = `Final Score: ${score}`;
+        overlay.classList.add("show");
       }
 
       isBusy = false;
     }
 
-    async function handleCellClick(r, c) {
+    resetBtn.addEventListener("click", () => {
       unlockAudio();
-      if (isBusy || moves <= 0) return;
-
-      if (!selected) {
-        selected = { r, c };
-        playTone(460, 0.04, "sine", 0.045);
-        renderBoard();
-        return;
-      }
-
-      if (selected.r === r && selected.c === c) {
-        selected = null;
-        renderBoard();
-        return;
-      }
-
-      if (!isAdjacent(selected, { r, c })) {
-        selected = { r, c };
-        playTone(460, 0.04, "sine", 0.045);
-        renderBoard();
-        return;
-      }
-
-      const first = selected;
-      selected = null;
-      await attemptSwap(first, { r, c });
-    }
-
-    resetBtn.addEventListener("click", () => { unlockAudio(); initGame(); });
-    hintBtn.addEventListener("click", () => {
-      unlockAudio();
-      if (isBusy || moves <= 0) return;
-      hintedPair = findBestHint();
-      if (hintedPair) {
-        playTone(660, 0.07, "triangle", 0.08);
-        showToast("HINT!");
-        renderBoard();
-      } else {
-        showToast("NO MOVES!");
-      }
+      initGame();
     });
-    playAgainBtn.addEventListener("click", () => { unlockAudio(); initGame(); });
+
+    playAgainBtn.addEventListener("click", () => {
+      unlockAudio();
+      initGame();
+    });
+
+    hintBtn.addEventListener("click", () => {
+      if (isBusy || moves <= 0) return;
+      hintedPair = hasValidMove();
+      if (!hintedPair) showToast("NO MOVES!");
+      renderBoard();
+    });
 
     musicBtn.addEventListener("click", () => {
-      ensureAudio();
       musicEnabled = !musicEnabled;
-      musicBtn.textContent = musicEnabled ? "🎵 Music: On" : "🔇 Music: Off";
+      musicBtn.textContent = musicEnabled ? "🎵 Music: On" : "🎵 Music: Off";
       if (musicEnabled) startBGM();
       else stopBGM();
     });
 
     sfxBtn.addEventListener("click", () => {
-      ensureAudio();
       sfxEnabled = !sfxEnabled;
-      sfxBtn.textContent = sfxEnabled ? "🔊 SFX: On" : "🔇 SFX: Off";
+      sfxBtn.textContent = sfxEnabled ? "🔊 SFX: On" : "🔊 SFX: Off";
     });
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
       });
     }
 
