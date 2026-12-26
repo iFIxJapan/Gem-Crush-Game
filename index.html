@@ -150,18 +150,6 @@
       border-radius: 18px;
     }
 
-    .board-wrap.shake {
-      animation: boardShake 0.36s ease-out;
-    }
-
-    @keyframes boardShake {
-      0%, 100% { transform: translate(0, 0); }
-      20% { transform: translate(-8px, 5px); }
-      40% { transform: translate(8px, -6px); }
-      60% { transform: translate(-6px, -4px); }
-      80% { transform: translate(5px, 4px); }
-    }
-
     .flash-overlay {
       position: absolute;
       inset: 0;
@@ -1100,13 +1088,6 @@
       setTimeout(() => comboToast.classList.remove("show"), 750);
     }
 
-    function triggerShake() {
-      boardWrap.classList.remove("shake");
-      void boardWrap.offsetWidth;
-      boardWrap.classList.add("shake");
-      setTimeout(() => boardWrap.classList.remove("shake"), 380);
-    }
-
     function triggerFlash() {
       flashOverlay.classList.add("active");
       requestAnimationFrame(() => {
@@ -1138,7 +1119,6 @@
         for (let i = 0; i < ROWS; i += 2) spawnLineBeam("h", i);
         for (let j = 0; j < COLS; j += 2) spawnLineBeam("v", j);
       }
-      triggerShake();
       triggerFlash();
     }
 
@@ -1481,17 +1461,14 @@
         if (triggeredMegaBlast) {
           // Mega blast sound & visuals already played above
         } else if (triggeredNitroOrBomb) {
-          triggerShake();
           triggerFlash();
           playBumbBumbSound(Math.max(combo, 2), true);
           showToast(combo >= 2 ? `NITRO COMBO x${combo}!` : "NITRO CRUSH!");
         } else if (combo === 3) {
-          triggerShake();
           playCrushSound(combo);
           playPamFanfare(combo);
           showToast("PAM PAM PAM PAM! x3");
         } else if (combo >= 2) {
-          triggerShake();
           playCrushSound(combo);
           playComboPuPuSound(combo);
           showToast(`THUNDER COMBO x${combo}!`);
